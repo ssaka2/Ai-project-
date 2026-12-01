@@ -90,7 +90,8 @@ public class BrowserWorkflowTests
             await page.GetByLabel("Application URL").FillAsync("https://example.test/jobs/1");
             await page.GetByLabel("Description", new() { Exact = true }).FillAsync("C# and SQL Server developer");
             await page.GetByRole(AriaRole.Button, new() { Name = "Save job", Exact = true }).ClickAsync();
-            await page.WaitForURLAsync("**/Jobs/Edit/**");
+            await Expect(page.GetByLabel("Status", new() { Exact = true })).ToBeVisibleAsync();
+            await Expect(page).ToHaveURLAsync(new Regex(@"/Jobs/Edit/[0-9a-fA-F-]+$"));
             var jobUrl = page.Url;
             await page.GetByLabel("Status", new() { Exact = true }).SelectOptionAsync("1");
             await page.GetByRole(AriaRole.Button, new() { Name = "Save changes", Exact = true }).ClickAsync();
