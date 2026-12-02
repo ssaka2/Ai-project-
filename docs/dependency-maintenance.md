@@ -40,13 +40,14 @@ See [GitHub's supported ecosystems](https://docs.github.com/en/code-security/ref
 
 The post-merge audit in Actions run 38851990043 found
 `System.Security.Cryptography.Pkcs` 10.0.0 transitively in both the web and test
-projects. The web project now explicitly references 10.0.13, the patched version
+projects. The web project now explicitly references 10.0.15, the patched version
 for GHSA-846f-f764-76mx and GHSA-2fmv-rv2c-59x7. This reference flows to the test
 project through its project reference; do not remove it until the resolved
 transitive dependency is independently patched. The advisory gate remains enabled.
 
-The standalone CI SMTP inbox now uses Mailpit 1.31.4, matching Compose. (Both were later
-raised to 1.31.6 together.)
+The standalone CI SMTP inbox and Compose application stack now both use Mailpit
+v1.34.0. Advance those two explicit pins together so the disposable CI inbox and
+local deployment stack exercise the same Mailpit release.
 Validation requires the existing dependency audit, SQL and browser tests, and
 Docker startup/restart checks to pass on the fix commit. This dependency change
 does not supply production SQL, SMTP, storage, or a public deployment.
