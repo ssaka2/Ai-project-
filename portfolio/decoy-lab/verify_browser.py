@@ -7,6 +7,7 @@ from app import Lab
 
 
 def main():
+    """Exercise dashboard controls and report export in desktop and mobile Chromium."""
     lab = Lab(0)
     worker = threading.Thread(target=lab.serve_forever, daemon=True)
     worker.start()

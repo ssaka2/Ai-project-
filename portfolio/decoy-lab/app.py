@@ -22,6 +22,7 @@ LESSONS = {
 
 
 def classify(path, body=''):
+    """Map a request to the teaching category shown on the dashboard."""
     decoded = unquote(urlsplit(path).path).lower()
     if '..' in decoded:
         return 'traversal_probe'
@@ -48,6 +49,7 @@ class Lab(ThreadingHTTPServer):
         super().__init__(('127.0.0.1', port), Handler)
 
     def record(self, method, path, body, status):
+        """Retain a bounded event with its category and path, omitting the body and query."""
         kind = classify(path, body)
         # Store categories only: never retain passwords, raw bodies, or query strings.
         safe_path = urlsplit(path).path[:160]
@@ -58,12 +60,14 @@ class Lab(ThreadingHTTPServer):
                                 'source': 'loopback'})
 
     def snapshot(self):
+        """Build counts and the event list from the same locked copy of the timeline."""
         with self.lock:
             rows = list(self.events)
         return {'events': rows, 'counts': dict(Counter(e['category'] for e in rows)),
                 'lessons': LESSONS, 'capacity': 1000}
 
     def simulate(self):
+        """Run the fixed examples against this loopback instance and return their count."""
         # No target option, external URLs, proxy use, redirects, shells, or exploits.
         # Every request goes to this instance's exact loopback address and port.
         opener = build_opener(ProxyHandler({}))
@@ -99,6 +103,7 @@ class Handler(BaseHTTPRequestHandler):
         pass  # Avoid retaining request bodies, credentials, or terminal control text.
 
     def reply(self, status, value, content_type='application/json'):
+        """Encode JSON or text as UTF-8 and send its byte length with the response."""
         payload = (json.dumps(value) if content_type == 'application/json' else value).encode()
         self.send_response(status)
         self.send_header('Content-Type', content_type + '; charset=utf-8')
@@ -111,10 +116,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def allowed_host(self):
+        """Accept the local hostnames only when paired with the listening port."""
         return self.headers.get('Host') in (f'127.0.0.1:{self.server.server_port}',
                                             f'localhost:{self.server.server_port}')
 
     def do_GET(self):
+        """Serve allowlisted dashboard assets and record visits to synthetic portal routes."""
         if not self.allowed_host():
             return self.reply(403, {'error': 'Use the printed localhost URL.'})
         path = urlsplit(self.path).path
@@ -134,6 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                                    'message': 'Decoy only; no real files or accounts.'})
 
     def do_POST(self):
+        """Validate request framing and authorize dashboard commands before changing state."""
         if not self.allowed_host():
             return self.reply(403, {'error': 'Invalid host'})
         try:

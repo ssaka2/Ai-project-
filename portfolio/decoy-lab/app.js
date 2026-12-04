@@ -3,6 +3,7 @@ const token = document.querySelector('meta[name="lab-token"]').content;
 const status = document.querySelector('#status');
 let snapshot;
 function element(tag, value) { const node = document.createElement(tag); node.textContent = value; return node; }
+/** Render the latest category counts and events from one server snapshot. */
 async function refresh() {
   const response = await fetch('/lab/events');
   if (!response.ok) throw new Error('Unable to read events');
@@ -21,6 +22,7 @@ async function refresh() {
   }
   if (!snapshot.events.length) { const row = element('tr', ''); const cell = element('td', 'No events yet. Run the simulation to begin.'); cell.colSpan = 4; row.append(cell); rows.append(row); }
 }
+/** Submit a dashboard command and refresh the results before enabling controls. */
 async function command(name) {
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   try {

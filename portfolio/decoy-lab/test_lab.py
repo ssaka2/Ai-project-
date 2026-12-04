@@ -20,6 +20,7 @@ class LabTests(unittest.TestCase):
         self.thread.join()
 
     def request(self, path, data=None, headers=None):
+        """Return the status and decoded body for successful and rejected test requests."""
         request = Request(self.base + path, data=data, headers=headers or {})
         try:
             response = self.client.open(request, timeout=5)
@@ -29,6 +30,7 @@ class LabTests(unittest.TestCase):
             return response.status, response.read().decode()
 
     def test_simulation_uses_http_and_records_all_categories(self):
+        """Verify that the fixture produces all expected categories without retaining credentials."""
         status, body = self.request('/lab/simulate', b'', {'X-Lab-Token': self.lab.token})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)['requests'], 9)
@@ -66,6 +68,7 @@ class LabTests(unittest.TestCase):
         self.assertEqual(self.lab.snapshot()['events'], [])
 
     def test_bounded_memory_and_oversized_body(self):
+        """Check the event retention limit and rejection of oversized request bodies."""
         for _ in range(1005):
             self.lab.record('GET', '/admin', '', 404)
         self.assertEqual(len(self.lab.snapshot()['events']), 1000)
