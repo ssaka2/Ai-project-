@@ -1,6 +1,6 @@
-# CareerDesk and backend engineering projects
+# Sai Sandeep Saka · Full-stack .NET developer
 
-**Sai Sandeep Saka** · C# · ASP.NET Core · SQL Server
+I build web applications with C#, ASP.NET Core, and SQL Server. My portfolio covers the path from a browser interaction to a database transaction, with tests for what happens when requests overlap or a service restarts.
 
 CareerDesk helps job seekers track applications and tailor resumes. Each draft keeps a snapshot of the original job and resume so later edits preserve what the applicant worked from.
 
@@ -9,7 +9,15 @@ CareerDesk helps job seekers track applications and tailor resumes. Each draft k
 [![CareerDesk build](https://github.com/ssaka2/Ai-project-/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ssaka2/Ai-project-/actions/workflows/ci.yml)
 [![Portfolio tests](https://github.com/ssaka2/Ai-project-/actions/workflows/portfolio.yml/badge.svg?branch=main)](https://github.com/ssaka2/Ai-project-/actions/workflows/portfolio.yml)
 
-## Selected projects
+## Featured full-stack work
+
+**[Answer Review](portfolio/answer-review/)** · TypeScript, Node.js, SQLite  
+Compare candidate AI answers with source excerpts and record a verdict in the browser. The server persists each decision and prevents a second reviewer from overwriting it. Run locally with Node.js 24.
+
+**[Appointment Booking](portfolio/booking-web-api/)** · ASP.NET Core, JavaScript, Playwright  
+Follow a reservation from the browser to the API, then inspect the tests for competing bookings and restart persistence.
+
+## Engineering walkthroughs
 
 | Project | Engineering question |
 | --- | --- |

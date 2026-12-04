@@ -1,6 +1,6 @@
 # Software engineering portfolio
 
-20 projects in one repository, covering backend services, relational data, document retrieval, AI evaluation, browser interfaces, and systems tooling. CareerDesk lives at the root; the other 19 projects have their own folders below. Bundled examples use synthetic data and can run locally without paid services.
+This collection covers backend services, relational data, document retrieval, AI evaluation, browser interfaces, and systems tooling. CareerDesk lives at the repository root. Each additional project has its own folder below. Bundled examples use synthetic data and can run locally without paid services.
 
 [Open the live Web Lab](https://sandeep-ai-engineering-lab.ssaka2.chatgpt.site) · [Download built projects](#download-built-projects) · [Local setup](#quick-start)
 
@@ -9,6 +9,7 @@
 | Project | Stack | Engineering focus |
 | --- | --- | --- |
 | [AI Career Desk](../README.md) | C#, ASP.NET Core, EF Core, SQL Server | Account isolation, resume workflows, application tracking |
+| [Answer Review](answer-review/) | TypeScript, Node.js 24, SQLite | Browser-based AI answer evaluation, conditional writes, persistent verdicts |
 | [Inventory Ledger](inventory-ledger/) | Python, SQLite, SQL | Atomic updates, idempotent requests, concurrent writers |
 | [Airport Analytics](airport-analytics/) | Python, CSV, SQLite, SQL | Validated ingestion, repeatable loads, operational metrics |
 | [Local Knowledge Search](local-knowledge-search/) | Python, SQLite FTS5, BM25 | Offline retrieval, source citations, relevance evaluation |

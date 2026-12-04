@@ -65,6 +65,26 @@ jobs:
           python-version: '3.13'
       - name: Build API and verify HTTP behavior and restart persistence
         run: python portfolio/support-ticket-api/verify_api.py
+  answer-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Verify review persistence and concurrent decisions
+        run: node --test portfolio/answer-review/test.ts
+      - name: Verify mobile and desktop review flow
+        run: |
+          python -m pip install -r portfolio/booking-web-api/requirements-browser.txt
+          python -m playwright install --with-deps chromium
+          python portfolio/answer-review/verify_browser.py
+
   signed-webhook-receiver:
     runs-on: ubuntu-latest
     timeout-minutes: 5
