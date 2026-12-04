@@ -2,7 +2,19 @@
 
 Enter a website URL and import its access logs to see a read-only map of observed routes. The dashboard highlights denied requests, missing pages and server errors. All processing runs in your browser. The URL selects the host to analyze. The app never contacts that host or copies its pages.
 
-## Try it
+## Run the CareerDesk decoy
+
+From a full checkout, run `python portfolio/site-traffic-review/careerdesk_decoy.py` from the repository root. Python 3.9+ is sufficient. The read-only decoy reuses CareerDesk’s stylesheet and navigation and serves fictional job and resume pages. Both listeners bind to IPv4 loopback.
+
+1. Open http://127.0.0.1:8088 and select **Open my job dashboard**, then **View job**.
+2. Open http://127.0.0.1:8089 to see the request sequence, UTC timestamp, method, route and response status. The timeline refreshes every two seconds.
+3. To compare with an original deployment, enter its URL on the observer page and select a JSON Lines access log in the format below. Select **Compare routes**. Original logs are parsed in the browser. The table shows shared paths, request counts and original denials at the time of comparison.
+
+The observer retains the most recent 1,000 decoy requests in memory and displays up to 100. Restarting clears the timeline. It drops query strings, omits headers and bodies, and truncates paths at 256 characters. Truncated paths are excluded from comparisons. Avoid putting sensitive data in paths.
+
+The decoy runs independently. Only traffic sent to its own listener appears in the timeline. Shared paths are leads for investigation. Use original authentication records, timestamps and an authorization review to assess whether there is an actual defect.
+
+## Try the standalone log viewer
 
 From this directory run `python -m http.server 8087 --bind 127.0.0.1`, then open http://127.0.0.1:8087 and select **Try sample traffic**. The example contains seven synthetic requests. The account route has three denials and one successful response.
 

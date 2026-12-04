@@ -83,6 +83,7 @@ jobs:
           python -m pip install -r portfolio/booking-web-api/requirements-browser.txt
           python -m playwright install --with-deps chromium
           python portfolio/site-traffic-review/browser_test.py
+          python portfolio/site-traffic-review/verify_decoy.py --browser
 
   answer-review:
     runs-on: ubuntu-latest

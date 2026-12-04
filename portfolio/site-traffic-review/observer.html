@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CareerDesk traffic observer</title><link rel="stylesheet" href="/style.css"><script defer src="/review.js"></script><script defer src="/observer.js"></script>
+<main><header><h1>CareerDesk observer</h1><p>Open the local decoy in a separate tab and visit a job. Its requests appear below, newest first.</p><a href="http://127.0.0.1:8088" target="_blank" rel="noreferrer">Open CareerDesk decoy</a></header>
+<section><h2>Decoy timeline</h2><p id="state" role="status"></p><div class="scroll"><table><thead><tr><th>Sequence</th><th>UTC time</th><th>Method</th><th>Path</th><th>Status</th></tr></thead><tbody id="timeline"></tbody></table></div></section>
+<section><h2>Compare original traffic</h2><p>Match exact paths in the retained decoy events against your own access log. Shared paths alone cannot identify a visitor or confirm a vulnerability.</p>
+<label for="site">Original website URL</label><input id="site" type="url" placeholder="https://example.org">
+<label for="original">Original access log · JSON Lines, up to 2 MiB</label><input type="file" id="original"><button id="compare">Compare routes</button>
+<p id="summary" role="status"></p><div class="scroll"><table><thead><tr><th>Shared route</th><th>Decoy requests</th><th>Original requests</th><th>Original 401/403</th></tr></thead><tbody id="matches"></tbody></table></div></section></main></html>
