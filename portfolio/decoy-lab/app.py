@@ -124,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
                   '/lab/style.css': ('style.css', 'text/css')}
         if path in static:
             filename, mime = static[path]
-            text = (Path(__file__).parent / filename).read_text()
+            text = (Path(__file__).parent / filename).read_text(encoding="utf-8")
             if filename == 'index.html':
                 text = text.replace('{{TOKEN}}', self.server.token)
             return self.reply(200, text, mime)
