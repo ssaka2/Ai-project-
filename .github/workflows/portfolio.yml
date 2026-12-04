@@ -65,6 +65,25 @@ jobs:
           python-version: '3.13'
       - name: Build API and verify HTTP behavior and restart persistence
         run: python portfolio/support-ticket-api/verify_api.py
+  site-traffic-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: node --test portfolio/site-traffic-review/test.cjs
+      - name: Verify sample and access-log import in Chromium
+        run: |
+          python -m pip install -r portfolio/booking-web-api/requirements-browser.txt
+          python -m playwright install --with-deps chromium
+          python portfolio/site-traffic-review/browser_test.py
+
   answer-review:
     runs-on: ubuntu-latest
     timeout-minutes: 8

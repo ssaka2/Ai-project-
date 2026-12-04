@@ -9,6 +9,7 @@ This collection covers backend services, relational data, document retrieval, AI
 | Project | Stack | Engineering focus |
 | --- | --- | --- |
 | [AI Career Desk](../README.md) | C#, ASP.NET Core, EF Core, SQL Server | Account isolation, resume workflows, application tracking |
+| [Site Traffic Review](site-traffic-review/) | JavaScript, Chromium | Browser-local analysis of web access logs and observed routes |
 | [Answer Review](answer-review/) | TypeScript, Node.js 24, SQLite | Browser-based AI answer evaluation, conditional writes, persistent verdicts |
 | [Inventory Ledger](inventory-ledger/) | Python, SQLite, SQL | Atomic updates, idempotent requests, concurrent writers |
 | [Airport Analytics](airport-analytics/) | Python, CSV, SQLite, SQL | Validated ingestion, repeatable loads, operational metrics |
