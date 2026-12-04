@@ -1,48 +1,26 @@
-<div align="center">
+# CareerDesk and backend engineering projects
 
-# Sai Sandeep Saka
-### Backend engineering · Data systems · Practical AI tooling
+**Sai Sandeep Saka** · C# · ASP.NET Core · SQL Server
 
-C# and ASP.NET Core applications, dependable services, and tools that make AI workflows easier to inspect.
+CareerDesk helps job seekers track applications and tailor resumes. Each draft keeps a snapshot of the original job and resume so later edits preserve what the applicant worked from.
 
-[Explore 20 projects](portfolio/README.md) · [Try the Web Lab](https://sandeep-ai-engineering-lab.ssaka2.chatgpt.site) · [Run CareerDesk](#start-the-full-stack) · [Verification report](docs/vm-verification-2026-10-02.md)
+[Run CareerDesk locally](#start-the-full-stack) · [Take the five-minute tour](docs/project-guide.md) · [Browse the portfolio](portfolio/README.md)
 
 [![CareerDesk build](https://github.com/ssaka2/Ai-project-/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ssaka2/Ai-project-/actions/workflows/ci.yml)
 [![Portfolio tests](https://github.com/ssaka2/Ai-project-/actions/workflows/portfolio.yml/badge.svg?branch=main)](https://github.com/ssaka2/Ai-project-/actions/workflows/portfolio.yml)
 
-</div>
+## Selected projects
 
----
-
-## Featured engineering
-
-| Project | What it demonstrates | Stack |
-| --- | --- | --- |
-| **[AI CareerDesk](#start-the-full-stack)** | Private application tracking, resume drafts, account isolation, real database and browser tests | C# · ASP.NET Core · SQL Server |
-| **[Appointment Booking API](portfolio/booking-web-api/)** | Browser workflows, concurrent booking protection, restart persistence | .NET · JavaScript · Playwright |
-| **[MCP Knowledge Tools](portfolio/mcp-knowledge-tools/)** | Read-only agent tools, document snapshots, source citations, protocol tests | Python · MCP |
-| **[Cloud VPN API](portfolio/cloud-vpn-api/)** | Authenticated peer management, container persistence, tested WireGuard revocation | Python · Docker · WireGuard |
-| **[OpenTelemetry Trace Inspector](portfolio/otel-trace-inspector/)** | Trace relationships, exact timestamp arithmetic, error and latency reports | TypeScript · Node.js |
-| **[Go Health Probe](portfolio/go-health-probe/)** | Bounded concurrency, cancellation, HTTP deadlines and race tests | Go |
-
-## Choose your route
-
-| Interested in | Start here |
+| Project | Engineering question |
 | --- | --- |
-| Reviewing my work | [Five-minute project guide](docs/project-guide.md) |
-| Running something immediately | [Browser Web Lab](https://sandeep-ai-engineering-lab.ssaka2.chatgpt.site) |
-| Backend and database engineering | [CareerDesk setup](#start-the-full-stack) · [Inventory Ledger](portfolio/inventory-ledger/) · [Durable Job Queue](portfolio/durable-job-queue/) |
-| AI and agent infrastructure | [Evaluation Lab](portfolio/agent-evaluation-lab/) · [Approval Queue](portfolio/agent-approval-queue/) · [Ollama Gateway](portfolio/ollama-request-gateway/) |
-| Finding every project or a ready-built package | [Complete catalog](portfolio/README.md) · [Build downloads](portfolio/README.md#download-built-projects) |
-| Running on a development VM | [Setup and commands](docs/portfolio-vm.md) · [Recorded verification](docs/vm-verification-2026-10-02.md) |
+| [CareerDesk](src/AiCareerDesk.Web/) | How can two sessions edit a job record without silently overwriting each other? |
+| [Appointment Booking API](portfolio/booking-web-api/) | What happens when two clients try to reserve the same appointment? |
+| [MCP Knowledge Tools](portfolio/mcp-knowledge-tools/) | How can an agent retrieve a document and cite the source it used? |
+| [OpenTelemetry Trace Inspector](portfolio/otel-trace-inspector/) | Which spans account for latency and errors within a request? |
 
-**20 projects, one repository.** CareerDesk is the root application; 19 independent projects live in `portfolio/`. The Web Lab is a public browser demo. Other applications run locally or on a configured development VM.
+[Try the browser Web Lab](https://sandeep-ai-engineering-lab.ssaka2.chatgpt.site) · [Download built projects](portfolio/README.md#download-built-projects) · [Set up a development VM](docs/portfolio-vm.md)
 
-**Engineering focus:** ownership boundaries · transactions · idempotency · concurrency · recovery · observable behavior.
-
-**Technology:** C# / .NET 10 · SQL Server · Python · SQLite · TypeScript / Node.js 24 · Go · Rust · Docker · GitHub Actions · Playwright.
-
-## New: AI Office
+## Local AI Office task board
 
 [Open the AI Office project](portfolio/ai-office/) for a local task board with customizable agent roles, scheduled starts, review history, and SQLite persistence. This original project is a manual planning workspace; it does not execute AI agents. Run `python portfolio/ai-office/office.py` and open `http://127.0.0.1:4521`.
 
