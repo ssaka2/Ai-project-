@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "My jobs";
 }
-<div class="heading"><h1>My job dashboard</h1><a class="button" asp-page="Create">Save a job</a></div>
+<div class="heading"><h1>My job dashboard</h1><a asp-page="Import">Import jobs</a><a class="button" asp-page="Create">Save a job</a></div>
 <div class="cards stats">
 @foreach (var item in Model.Counts)
 {
@@ -12,7 +12,7 @@
 </div>
 <p><a asp-page="FollowUps">Follow-ups due: @Model.DueCount</a> · <a asp-page-handler="Export" asp-route-status="@Model.Status" asp-route-search="@Model.Search">Download filtered applications (CSV)</a></p>
 <form method="get" class="filter">
-    <label asp-for="Search">Search title, company or location</label>
+    <label asp-for="Search">Search title, company, location, source or skills</label>
     <input asp-for="Search" type="search" maxlength="200" />
     <label asp-for="Status">Filter by status</label>
     <select asp-for="Status" asp-items="Html.GetEnumSelectList<ApplicationStatus>()"><option value="">All statuses</option></select>
@@ -30,6 +30,10 @@
         @if (!string.IsNullOrWhiteSpace(job.ApplicationUrl))
         {
             <a href="@job.ApplicationUrl" target="_blank" rel="noopener noreferrer">Open employer application</a>
+        }
+        @if (job.ImportUrl != null)
+        {
+            <a href="@job.ImportUrl" target="_blank" rel="noopener noreferrer">Source · @job.ImportSource</a>
         }
         <span class="badge">@job.Status</span>
         <p>Updated @job.UpdatedUtc.ToString("yyyy-MM-dd") UTC</p>

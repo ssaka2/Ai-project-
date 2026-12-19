@@ -36,6 +36,10 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             .HasForeignKey(x => x.JobApplicationId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<ApplicationStatusHistory>().HasIndex(x => new { x.JobApplicationId, x.ChangedUtc });
         builder.Entity<JobApplication>().HasIndex(x => new { x.OwnerId, x.Status });
+        builder.Entity<JobApplication>().HasIndex(x => new { x.OwnerId, x.ImportKey })
+            .IsUnique().HasFilter("[ImportKey] IS NOT NULL");
+        builder.Entity<JobApplication>().HasIndex(x => new { x.OwnerId, x.ImportUrlKey })
+            .IsUnique().HasFilter("[ImportUrlKey] IS NOT NULL");
         builder.Entity<JobApplication>().HasOne<IdentityUser>().WithMany()
             .HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
     }
