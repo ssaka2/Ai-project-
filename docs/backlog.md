@@ -46,5 +46,5 @@ Consider streaming/paginated export if account data grows beyond the MVP's in-me
 
 ## Later
 
-Google sign-in; external job feeds; PDF/DOCX import/export; reminders.
+Google sign-in; scheduled feed refresh and provider-specific adapters; PDF/DOCX import/export; reminders.
 Automatic submission is a separate feature requiring explicit product scope.

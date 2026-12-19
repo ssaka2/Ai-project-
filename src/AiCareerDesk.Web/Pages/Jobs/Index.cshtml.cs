@@ -27,6 +27,8 @@ public class IndexModel(JobService jobs) : PageModel
             var query = Search.Trim();
             Items = Items.Where(j => j.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || j.Company.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || j.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || j.ImportSource?.Contains(query, StringComparison.OrdinalIgnoreCase) == true
                 || j.Location.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         return Page();

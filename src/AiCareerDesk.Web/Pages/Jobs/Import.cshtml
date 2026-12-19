@@ -1,0 +1,33 @@
+@page
+@model AiCareerDesk.Web.Pages.Jobs.ImportModel
+@{ ViewData["Title"] = "Import jobs"; }
+<h1>Import US software jobs</h1>
+<p>New jobs start as Saved. Matching source IDs or application links are skipped. Existing records stay unchanged.</p>
+@if (Model.Result is { } report)
+{
+    <p role="status">Added @report.Added · Duplicates @report.Duplicates · Filtered @report.Filtered · Invalid @report.Invalid</p>
+}
+<a asp-page="Index">View my jobs</a>
+<form method="post">
+    <div asp-validation-summary="All" role="alert"></div>
+    <label asp-for="Search">Optional keyword, company or location</label>
+    <input asp-for="Search" maxlength="200" />
+    <label><input asp-for="StackOnly" /> Require C#, .NET, ASP.NET Core or SQL Server</label>
+    <p>Use authorized listings only. Paste a JSON array of up to 250 jobs (1 MiB). Location and description are optional.</p>
+    <details><summary>Example listing</summary>
+        <pre>[{
+  "source": "Example Careers", "id": "123",
+  "company": "Example", "title": "C# Developer",
+  "country": "US", "location": "Remote",
+  "url": "https://example.org/jobs/123",
+  "description": "ASP.NET Core and SQL Server"
+}]</pre>
+    </details>
+    <label asp-for="Listings">Listings (JSON)</label>
+    <textarea asp-for="Listings" rows="10"></textarea>
+    <button name="mode" value="paste">Import pasted jobs</button>
+    @if (Model.HasFeed)
+    {
+        <button name="mode" value="feed">Import from configured feed</button>
+    }
+</form>

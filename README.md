@@ -58,7 +58,7 @@ This is an external reference, not an original portfolio project or an included 
 - Export your account details, jobs, history, resumes, drafts, and suggestions as JSON.
 
 AI is disabled by default. Core tracking and editing work without an API key.
-The app does not import job feeds or submit applications.
+[Import US software jobs](docs/job-import.md) from pasted JSON or a configured feed. CareerDesk does not submit applications.
 
 ## Start the full stack
 
