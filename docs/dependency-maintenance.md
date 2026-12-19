@@ -14,6 +14,33 @@ The repository's `.github/dependabot.yml` configures weekly update checks.
 
 Updates are proposed as pull requests. This configuration does not automatically merge updates or deploy applications. Check the Dependabot update logs to confirm each scheduled check ran successfully; saving the configuration is not evidence that every dependency is current.
 
+## One-time cleanup for CVE-2026-136567
+
+On machines that restored packages with an affected SDK, updating the SDK
+alone can leave packages from unintended feeds in the cache. Follow
+[Microsoft's advisory](https://github.com/dotnet/announcements/issues/548).
+Install .NET 10 SDK 10.0.405 or a later compatible .NET 10 SDK. From the
+repository root, check `dotnet --version` before continuing.
+
+Close IDEs and stop builds first. The clear command affects all projects for
+the current user. Confirm access to the intended feeds before clearing.
+On persistent runners, invalidate saved NuGet package caches before the next
+job so they cannot repopulate the local cache. Use fresh runners for CI.
+
+```sh
+dotnet nuget locals all --clear
+dotnet tool restore
+dotnet restore AiCareerDesk.slnx
+dotnet build AiCareerDesk.slnx -c Release --no-restore
+dotnet build portfolio/booking-web-api/BookingApi.csproj -c Release
+dotnet build portfolio/support-ticket-api/SupportTickets.csproj -c Release
+dotnet list AiCareerDesk.slnx package --vulnerable --include-transitive
+```
+
+For Docker builds, rebuild from fresh base images without cached restore
+layers using `docker build --pull --no-cache -t careerdesk:verified .`.
+Review the audit output and run the integration tests before deploying.
+
 ## Review an update
 
 1. Read the dependency's release notes, including migrations and breaking changes.
