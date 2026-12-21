@@ -29,3 +29,9 @@ python -m pip install -r portfolio/booking-web-api/requirements-browser.txt
 python -m playwright install chromium
 python portfolio/ai-office/verify_staffing.py
 ```
+
+## Hosted pilot
+
+The standalone Vercel project uses the directory `staffing/web` as its root. Deploy with no framework preset. Keep Vercel Authentication enabled and use sample data. Run `node portfolio/ai-office/staffing/web/verify.mjs` to check the browser workflow decisions with Node 24. The Chromium script above exercises both versions.
+
+This pilot stores profiles, job descriptions, drafts and history in IndexedDB in the current browser and origin. Clearing site data removes records. Use the same URL, browser and device. Only the provider and board slug go to the feed API. The hosted version uses on-demand Sync now, deterministic matching and templates, with no Ollama service, unattended scanner, external submission or shared database. It is for personal evaluation before a commercial launch.

@@ -1,5 +1,7 @@
 """Exercise the whole local placement flow using synthetic sample cases."""
 import os
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import tempfile
 import threading
 from pathlib import Path
@@ -7,9 +9,13 @@ from playwright.sync_api import sync_playwright, expect
 from office import make_server
 
 
-def run():
+def run(hosted=False):
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
-        server = make_server(Path(tmp) / 'test.sqlite3', 0)
+        if hosted:
+            directory = Path(__file__).parent / 'staffing/web/public'
+            server = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(directory)))
+        else:
+            server = make_server(Path(tmp) / 'test.sqlite3', 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -18,7 +24,7 @@ def run():
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             url = f'http://127.0.0.1:{server.server_port}'
-            page.goto(url + '/staffing/')
+            page.goto(url + ('/' if hosted else '/staffing/'))
             page.locator('#demo').click()
             expect(page.locator('.case')).to_have_count(2)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -39,6 +45,23 @@ def run():
                 expect(case.locator('.badge')).to_have_text(stage)
             page.reload()
             expect(case.locator('.badge')).to_have_text('placed')
+            if hosted:
+                page.route('**/api/jobs?*', lambda route: route.fulfill(json={'jobs': [
+                    dict(company='Demo Corp', title='Engineer', location='Chicago, IL', country='US',
+                         url='https://example.org/demo/job1', description='C# developer')
+                ]}))
+                page.locator('[data-view=sources]').click()
+                page.get_by_text('+ Add board').click()
+                page.locator('[name=board]').fill('example')
+                page.get_by_text('Connect', exact=True).click()
+                expect(page.get_by_text('Ready to sync')).to_be_visible()
+                page.get_by_text('Sync now').click()
+                expect(page.get_by_text('1 new jobs · 0 unavailable boards')).to_be_visible()
+                page.get_by_text('Sync now').click()
+                expect(page.get_by_text('0 new jobs · 0 unavailable boards')).to_be_visible()
+                page.reload()
+                page.locator('[data-view=jobs]').click()
+                expect(page.get_by_text('Demo Corp', exact=False)).to_have_count(1)
             assert not errors, errors
             browser.close()
         finally:
@@ -49,3 +72,4 @@ def run():
 
 if __name__ == '__main__':
     run()
+    run(hosted=True)

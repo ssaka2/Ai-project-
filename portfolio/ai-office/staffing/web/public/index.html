@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Office · US staffing</title>
+<link href="./style.css" rel="stylesheet">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="bar wrap">
+<a class="logo" href="/"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><path fill="currentColor" d="M0 35 16 5h8L8 35zm13 0L26 10l4 8-9 17zm13 0 6-12 6 12z"/></svg>AI Office</a>
+<nav aria-label="Workspace">
+<button data-view="queue">Work queue</button><button data-view="candidates">Candidates</button><button data-view="jobs">Jobs</button><button data-view="sources">Sources</button>
+</nav>
+<div class="actions"><button id="job">+ Job</button><button id="candidate">+ Candidate</button></div>
+</div></header>
+<main class="wrap">
+<p class="label">US STAFFING &nbsp; / &nbsp; PRIVATE PILOT</p>
+<div class="spread"><h1 id="title">Work queue</h1><span id="date"></span></div>
+<p class="privacy">Test with sample profiles. Records stay in this browser. Clearing site data removes them.</p><div id="metrics"></div>
+<section>
+<div class="tools"><input id="search" type="search" aria-label="Search" placeholder="Search by candidate, company or role"><select id="stage" aria-label="Stage"></select><button id="refresh">Refresh</button></div>
+<div id="list" aria-live="polite">Loading…</div>
+</section>
+<footer>AI Office &nbsp; / &nbsp; Candidate services &nbsp; · &nbsp; Applications are submitted on employer sites.</footer>
+</main>
+<dialog id="modal" aria-labelledby="heading"><div class="spread"><h2 id="heading"></h2><button id="close" aria-label="Close">×</button></div><div id="detail"></div><div id="error" role="alert"></div></dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>
