@@ -1,0 +1,31 @@
+# US staffing desk
+
+Run from the repository root with Python 3.11 or newer.
+
+```sh
+python portfolio/ai-office/office.py --open
+```
+
+Select **Staffing desk** or visit http://127.0.0.1:4521/staffing/ on the same device. This is a single-operator pilot. Keep the server running for scans. Use **Explore sample cases** with an empty desk to practice. Sample records are isolated from real matches. Delete the sample candidate to remove the examples.
+
+## Operating procedure
+
+1. **Intake** records the candidate's verified history, skills, contact details, preferred locations, work authorization answers and consent. Avoid identity documents, credentials and sensitive identifiers. Pausing consent stops new matches and clears pending drafts. Profile edits reset unsubmitted approvals.
+2. **Sourcing** accepts a US job or a Greenhouse or Lever employer board identifier. Use Sync now or wait for the hourly worker. Confirm location, availability and sponsorship directly with each employer. Each board returns up to 100 US listings per scan. Only the first 250 Lever rows and first 1,000 Greenhouse rows are considered. Existing canonical URLs are skipped, including on repeat scans. Changed or closed postings are not automatically refreshed. Cross-posts with distinct URLs can still duplicate.
+3. **Matching and drafting** prepares a packet for every consenting candidate and listing. Overlap measures the fraction of supplied skills explicitly mentioned. It does not determine qualification. Read the description and download the plain-text résumé and letter. Optional local AI briefs use the existing AI_OFFICE_MODEL configuration and pass role, skills, listing, match details and feedback to local Ollama. Inspect every draft. Never infer missing qualifications.
+4. **QA** records verified answers to questions. A known sponsorship conflict blocks approval. Record per-job approval only after the candidate reviews the packet. The Applications role opens an employer link for the operator. A person submits, completes attestations and records the receipt. No portal login, message or automatic submission is performed.
+5. **Follow-up and interviews** assign due dates by weekday in UTC, with no holiday adjustment. Log employer replies and interview rounds. Record rejection feedback or enter reason unknown. Use verified feedback to revise future work. The desk never infers employer motives.
+6. **Offers and onboarding** require evidence for an offer and acceptance. Record a confirmed first day as `Started work on YYYY-MM-DD`. A future date is rejected. Retention receives a first-week reminder. Evidence is operator-entered, without independent employer verification.
+
+## Deployment boundary
+
+The desk uses the local AI Office SQLite database and its own staffing table. The older project board, exports, and campaign workflows remain independent. The application reads the whole staffing workspace per request. Use a small pilot with synthetic data before introducing candidate records. Store the database and backups on a protected device. Erasure removes a profile and linked cases from the active desk. It cannot remove downloaded files or backup copies. Do not expose this localhost server publicly. Multi-tenant authentication, access controls, retention policies, production hosting, employer integrations and business compliance review remain separate launch work.
+
+## Checks
+
+```sh
+python -m unittest discover -s portfolio/ai-office/staffing -t portfolio/ai-office
+python -m pip install -r portfolio/booking-web-api/requirements-browser.txt
+python -m playwright install chromium
+python portfolio/ai-office/verify_staffing.py
+```
