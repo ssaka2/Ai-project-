@@ -85,3 +85,5 @@ input,select{font-size:16px}
 .logo{text-decoration:none}
 
 .privacy{color:#415951;font-size:14px;margin:6px 0}
+
+.mode{margin:12px 0;font-size:14px;color:#305849}.mode span{flex:1;min-width:180px}#connect{border-color:#086b52;color:#086b52}

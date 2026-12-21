@@ -62,6 +62,16 @@ def run(hosted=False):
                 page.reload()
                 page.locator('[data-view=jobs]').click()
                 expect(page.get_by_text('Demo Corp', exact=False)).to_have_count(1)
+                page.route('https://szalpqiidotcpkvzawuz.supabase.co/**', lambda route: route.fulfill(
+                    headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-desk-key'},
+                    json={'items': [], 'jobs': [], 'boards': [], 'candidates': [], 'revision': 1,
+                          'cloud':True, 'health':'Test scan passed'}))
+                page.get_by_role('button', name='Cloud desk').click()
+                page.locator('input[name=key]').fill('mock-operator')
+                page.get_by_role('button',name='Unlock cloud').click()
+                expect(page.locator('#mode')).to_contain_text('Test scan passed')
+                page.get_by_role('button',name='Lock cloud').click()
+                expect(case.locator('.badge')).to_have_text('placed')
             assert not errors, errors
             browser.close()
         finally:

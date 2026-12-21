@@ -5,7 +5,18 @@ const db=new Promise((resolve,reject)=>{
  req.onerror=()=>reject(Error("Enable browser storage to use the desk."));
  req.onsuccess=()=>resolve(req.result)
 })
+let cloudKey = sessionStorage.getItem('office:cloud')||'';
+async function rpc(action,data={},revision){
+ const r=await fetch("https://szalpqiidotcpkvzawuz.supabase.co/functions/v1/staffing",{
+   method:'POST',headers:{'Content-Type':'application/json','x-desk-key':cloudKey},
+   body:JSON.stringify({action,data,revision})
+ });
+ const result=await r.json();
+ if(!r.ok)throw Error(result.error||"Cloud unavailable");
+ return result;
+}
 async function records(){
+ if(cloudKey)return rpc("state");
  const conn=await db;
  return new Promise((resolve,reject)=>{
   const req=conn.transaction('desk').objectStore('desk').get('records')
@@ -14,6 +25,7 @@ async function records(){
  })
 }
 async function persist(action,data,revision){
+ if(cloudKey)return rpc(action,data,revision);
  const s=await records();
  if(s.revision!==revision)throw Error('Reload to review recent changes.')
  const message=await act(s,action,data)
@@ -174,6 +186,17 @@ function openCase(x,c,j) {
     group("box",el("span",x.stage,"badge"),el("h3",x.task.agent),el("p",x.task.action),el("small",x.task.due ? "Due "+x.task.due : "")),
     el("p",x.score+"% of candidate skills mentioned · "+(x.evidence.join(", ")||"No matching skills")),
     documentPanel("Job description",j.description),documentPanel("Résumé",x.resume),documentPanel("Cover letter",x.cover_letter));
+  if (Number.isFinite(x.semantic)) detail.append(el("p","AI similarity · "+x.semantic+" / 100. A ranking aid only."));
+  if (x.mailTo) detail.append(el("p","Email to "+x.mailTo+" · "+x.mailStatus));
+  if (state.cloud && x.stage==="approved" && !x.mailTo && !c.demo && c.consent && !problems.length) {
+    const emails=[...new Set(j.description.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/ig)||[])];
+    if (emails.length) {
+      const queue=form([["email","Verified application address",emails.map(e=>[e,e])],
+       ["confirmed","I confirmed this employer accepts applications here. The candidate approves sending these drafts from ssaka2@govst.edu and one follow-up after five business days if no reply.","checkbox"]],{},"Queue email for verification",d=>post("queue",{...d,id}));
+      queue.elements.confirmed.required=true;
+      detail.append(el("p","Email delivery requires an active mailbox. Queued does not mean sent.","alert"),queue);
+    } else detail.append(el("small","No application email found. Apply through the employer portal."));
+  }
   if (x.brief) detail.append(documentPanel("Preparation brief",x.brief));
   if (state.ai) detail.append(button("Prepare AI brief",()=>post("brief",{id})));
   if (!c.consent) detail.append(el("p","Candidate consent is required before approval or submission.","alert"));
@@ -214,6 +237,8 @@ function openCase(x,c,j) {
 function render() {
   if (!state) return;
   const {candidates,jobs,items,boards} = state;
+  $("#mode").textContent=state.cloud ? "Cloud desk · Hourly scan · "+(state.last_scan?new Date(state.last_scan).toLocaleString():"Waiting")+" · "+state.health : "Local desk · Saved in this browser only. Switch to Cloud desk for hourly agents.";
+  $("#connect").textContent=state.cloud?"Lock cloud":"Cloud desk";
   const cards = [
     ["Candidates",candidates.length], ["US jobs",jobs.length],
     ["Applied",items.filter(x=>x.history.some(h=>h.stage==="applied")).length], ["Offers",items.filter(x=>x.history.some(h=>h.stage==="offer")).length],
@@ -296,4 +321,16 @@ $("#candidate").onclick=()=>candidate();
 $("#job").onclick=job;
 $("#close").onclick=()=>modal.close();
 $("#refresh").onclick=()=>load().catch(e=>notify(e.message));
-load().catch(e=>{list.textContent=e.message;});
+$("#connect").onclick=()=>{
+ if(cloudKey){sessionStorage.removeItem('office:cloud');location.reload();return}
+ const f=form([["key","Operator key","password","Paste staffing_operator from your vault"]],{},"Unlock cloud",async data=>{
+  cloudKey=data.key.trim();
+  try{await load();sessionStorage.setItem('office:cloud',cloudKey);modal.close();switchView("queue")}
+  catch(e){cloudKey="";notify(e.message)}
+ });
+ f.elements.key.autocomplete="off";
+ const link=el("a","Open Supabase Vault","link");
+ link.href="https://supabase.com/dashboard/project/szalpqiidotcpkvzawuz/integrations/vault/secrets";link.target="_blank";link.rel="noreferrer";
+ show("Cloud desk",el("p","For ssaka2@govst.edu. Copy the staffing_operator secret. Never share the worker key. Local records remain separate."),link,f,el("small","The cloud session stays in this tab until you lock it. Use a trusted device."));
+};
+load().catch(e=>{list.textContent=e.message;if(cloudKey){$("#connect").textContent="Return to local desk";}});
