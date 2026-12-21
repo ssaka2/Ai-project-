@@ -51,11 +51,15 @@ export function profile(data) {
     result[key] = list.map(text);
   }
   const { authorization = 'unknown', future_sponsorship = null } = data;
-  if (!['authorized', 'needs_sponsorship', 'unknown'].includes(authorization) ||
+  if (!['authorized', 'needs_sponsorship', 'opt_pending', 'unknown'].includes(authorization) ||
       (future_sponsorship !== null && typeof future_sponsorship !== 'boolean')) {
     throw new Error('Check sponsorship preferences.');
   }
-  return { ...result, authorization, future_sponsorship, consent: data.consent === true };
+  const availability = text(data.availability);
+  if (availability.length > 300 || (authorization === 'opt_pending' && !availability)) {
+    throw new Error('Provide start conditions for pending OPT, up to 300 characters.');
+  }
+  return { ...result, availability, authorization, future_sponsorship, consent: data.consent === true };
 }
 
 export function prepare(candidate, job) {
@@ -87,7 +91,10 @@ export function prepare(candidate, job) {
     questions.push('Confirm willingness to work at the listed location.');
   }
   const { authorization, future_sponsorship: future } = candidate;
-  if (!['authorized', 'needs_sponsorship'].includes(authorization)) {
+  if (authorization === 'opt_pending') {
+    questions.push('Verify that the employer accepts pending OPT and the conditional start date.');
+    if (future === true) questions.push('Verify future H-1B sponsorship for this opening, including new petitions.');
+  } else if (!['authorized', 'needs_sponsorship'].includes(authorization)) {
     questions.push('Confirm current US work authorization with the candidate.');
   }
   if (typeof future !== 'boolean') questions.push('Confirm whether future sponsorship is required.');
@@ -119,6 +126,10 @@ export function prepare(candidate, job) {
     title ? 'I am applying for the ' + title + ' position.' : 'I am interested in joining your team.',
   ];
   if (evidence.length) letter.push('My skills include ' + evidence.join(', ') + '.');
+  if (authorization === 'opt_pending') {
+    letter.push('My OPT application is pending. ' + text(candidate.availability) +
+      (future === true ? ' I will need future H-1B sponsorship.' : ''));
+  } else if (text(candidate.availability)) letter.push(text(candidate.availability));
   letter.push('I would welcome the opportunity to discuss how my experience could contribute to your team. Thank you for your consideration.',
     ('Sincerely,\n' + name).trim());
   return { resume: sections.filter(Boolean).join('\n\n'), cover_letter: letter.join('\n\n'),

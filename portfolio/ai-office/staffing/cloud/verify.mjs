@@ -14,3 +14,13 @@ assert.ok(desk.items.every(i=>i.stage==='prepared' && i.score===100 && i.resume 
 await act(desk,'erase',{id})
 assert.equal(desk.items.length,0)
 console.log('Verified repeated cloud scans and profile erasure')
+const pending={name:'Test Candidate',email:'test@example.org',target_role:'Software Engineer',experience:'Built SQL reports',skills:['SQL'],locations:['US'],authorization:'opt_pending',future_sponsorship:true,consent:true}
+await assert.rejects(act(desk,'candidate',pending),/start conditions/)
+await act(desk,'candidate',{...pending,availability:'Available after graduation and OPT approval.'})
+const draft=desk.items[0]
+assert.match(draft.cover_letter,/OPT application is pending/)
+assert.match(draft.cover_letter,/graduation and OPT approval/)
+assert.match(draft.cover_letter,/future H-1B sponsorship/)
+assert.ok(draft.questions.some(q=>q.includes('pending OPT')))
+await assert.rejects(act(desk,'transition',{id:draft.id,target:'approved'}))
+console.log('Verified pending OPT disclosure and review gate')

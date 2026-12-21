@@ -123,7 +123,7 @@ function form(fields, initial, label, save) {
       field.prepend(input);
     } else {
       if (value!=null) input.value = Array.isArray(value) ? value.join(", ") : value;
-      input.required = !["note","evidence"].includes(name);
+      input.required = !["note","evidence","availability"].includes(name);
       input.placeholder = hint;
       field.append(input);
     }
@@ -147,7 +147,8 @@ function candidate(c = {}) {
     ["skills","Skills, separated by commas","text","C#, ASP.NET, SQL Server"],
     ["locations","Preferred locations, separated by commas","text","Illinois, Remote"],
     ["experience","Verified experience and results","textarea"],
-    ["authorization","US work authorization",[["unknown","Unconfirmed"],["authorized","Authorized"],["needs_sponsorship","Sponsorship required"]]],
+    ["authorization","US work authorization",[["unknown","Unconfirmed"],["opt_pending","OPT pending"],["authorized","Authorized"],["needs_sponsorship","Sponsorship required"]]],
+    ["availability","Start conditions (required for pending OPT)","text","When can you start?"],
     ["future_sponsorship","Future sponsorship needed?",[["unknown","Unconfirmed"],["true","Yes"],["false","No"]]],
     ["consent","The candidate authorized application support.","checkbox"]
   ],c,"Save candidate",data=>{
