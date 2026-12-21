@@ -73,6 +73,9 @@ def run(hosted=False):
                 page.locator('input[name=key]').fill('mock-operator')
                 page.get_by_role('button',name='Unlock cloud').click()
                 expect(page.locator('#mode')).to_contain_text('Test scan passed')
+                page.get_by_role('button',name='Verify mailbox').click()
+                expect(page.locator('input[name=code]')).to_have_attribute('type','password')
+                page.locator('#close').click()
                 page.get_by_role('button',name='Lock cloud').click()
                 expect(case.locator('.badge')).to_have_text('placed')
             assert not errors, errors

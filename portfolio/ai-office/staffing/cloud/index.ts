@@ -1,3 +1,5 @@
+import {transport} from './transport.mjs'
+import {drafts} from './outreach.mjs'
 import {act} from './desk.mjs'
 import {nextTask} from './flow.mjs'
 import {fetchJobs} from './boards.mjs'
@@ -34,8 +36,12 @@ Deno.serve(async req=>{
   const passcode=req.headers.get('x-desk-key')||''
   if(!/^[a-f0-9]{48,64}$/.test(passcode))return reply({error:'Unlock cloud access.'},401)
   const {action,data={},revision}=await req.json()
-  const worker=['scan','probe'].includes(action)
+  const worker=['scan','probe','dispatch'].includes(action)
   if(!await db('rpc/desk_access','POST',{passcode,worker}))return reply({error:'Invalid access key.'},403)
+  if(['verifyMail','dispatch','inbox'].includes(action)){
+   const rpc=(op:string,args={})=>db('rpc/staffing_transport','POST',{op,args})
+   return reply(await transport(action,data,rpc))
+  }
   const [row]=await db('desk_data?id=eq.1')
   const s=row.state
   s.revision=row.revision
@@ -55,7 +61,7 @@ Deno.serve(async req=>{
     item.task=c?.consent?nextTask(item):{agent:'Intake',action:'Paused until consent',due:''}
     if(item.mailTo)item.task={agent:'Mail',action:'Delivery status: '+(item.mailStatus||'queued'),due:item.mailStatus==='sent'?item.task.due:''}
    }
-   return reply({...s,cloud:true,mailSender:row.mail_sender,mailReady:!!row.mail_verified_at && Date.now()-Date.parse(row.mail_verified_at)<14400000,health:row.health,last_scan:row.last_scan})
+   return reply({...s,cloud:true,activated:row.mail_activated,mailSender:row.mail_sender,mailReady:!!row.mail_verified_at && Date.now()-Date.parse(row.mail_verified_at)<14400000,health:row.health,last_scan:row.last_scan})
   }
   if(!worker&&revision!==row.revision)return reply({error:'Refresh before saving. The cloud copy changed.'},409)
   let message=''; const patch:any={}
@@ -70,6 +76,7 @@ Deno.serve(async req=>{
    const j=s.jobs.find((x:any)=>x.id===i?.job_id)
    const email=String(data.email||'').toLowerCase().trim()
    if(!i||!c?.consent||c.demo||!j||j.demo||i.stage!=='approved'||i.mailTo||!i.resume||i.blockers.length||i.questions.length||s.items.some((x:any)=>x.candidate_id===c.id&&['accepted','placed'].includes(x.stage)))throw Error('Case is not eligible for mail.')
+   if(!drafts(i,c,j,s.items).some((entry:any)=>entry.email===email))throw Error('No matching application instructions.')
    const addresses=j.description.toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g)||[]
    if(!addresses.includes(email)||data.confirmed!==true||!/(apply|submit|send|email|resume|résumé)/i.test(j.description))throw Error('Confirm the exact application address from the listing.')
    i.mailTo=email;i.mailStatus='queued'

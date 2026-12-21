@@ -258,6 +258,8 @@ function render() {
   const {candidates,jobs,items,boards} = state;
   $("#mode").textContent=state.cloud ? "Cloud desk · Hourly scan · "+(state.last_scan?new Date(state.last_scan).toLocaleString():"Waiting")+" · "+state.health : "Local desk · Saved in this browser only. Switch to Cloud desk for hourly agents.";
   if(state.cloud) $("#mode").textContent+=state.mailReady?" · Mail verified":" · Mail paused. Drafts available.";
+  $("#mailbox").hidden=!state.cloud;
+  $("#mailbox").textContent=state.activated?"Mailbox":"Verify mailbox";
   $("#connect").textContent=state.cloud?"Lock cloud":"Cloud desk";
   const cards = [
     ["Candidates",candidates.length], ["US jobs",jobs.length],
@@ -341,6 +343,26 @@ $("#candidate").onclick=()=>candidate();
 $("#job").onclick=job;
 $("#close").onclick=()=>modal.close();
 $("#refresh").onclick=()=>load().catch(e=>notify(e.message));
+$("#mailbox").onclick=async()=>{
+  if(!state.cloud)return;
+  show("Staffing mailbox", el("p",state.mailSender||"Mailbox not configured"));
+  if(!state.activated){
+    const f=form([["code","AgentMail verification code","password","Six digits"],
+      ["received","I received the Staffing Desk delivery test SD68 in my personal inbox.","checkbox"]],{},"Verify mailbox",data=>post("verifyMail",data));
+    f.elements.code.inputMode="numeric";
+    f.elements.code.pattern="[0-9]{6}";
+    f.elements.code.autocomplete="one-time-code";
+    f.elements.received.required=true;
+    detail.append(el("small","Use the code from AgentMail. No Gmail sign-in required. The code goes to the verification service and is not saved in the desk."),f);
+  }
+  const panel=group("box",el("h3","Recent messages"));
+  detail.append(panel);
+  try {
+    const {messages}=await rpc("inbox");
+    for(const m of messages)panel.append(group("box",el("b",m.subject||"(no subject)"),el("small",String(m.from)+" · "+new Date(m.timestamp).toLocaleString()),el("p",m.preview||""),el("small",(m.labels||[]).join(" · "))));
+    if(!messages.length)panel.append(el("p","No messages yet."));
+  }catch(e){panel.append(el("p",e.message,"alert"))}
+};
 $("#connect").onclick=()=>{
  if(cloudKey){sessionStorage.removeItem('office:cloud');location.reload();return}
  const f=form([["key","Operator key","password","Paste staffing_operator from your vault"]],{},"Unlock cloud",async data=>{
