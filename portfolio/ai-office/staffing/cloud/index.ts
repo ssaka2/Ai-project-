@@ -55,7 +55,7 @@ Deno.serve(async req=>{
     item.task=c?.consent?nextTask(item):{agent:'Intake',action:'Paused until consent',due:''}
     if(item.mailTo)item.task={agent:'Mail',action:'Delivery status: '+(item.mailStatus||'queued'),due:item.mailStatus==='sent'?item.task.due:''}
    }
-   return reply({...s,cloud:true,health:row.health,last_scan:row.last_scan})
+   return reply({...s,cloud:true,mailSender:row.mail_sender,mailReady:!!row.mail_verified_at && Date.now()-Date.parse(row.mail_verified_at)<14400000,health:row.health,last_scan:row.last_scan})
   }
   if(!worker&&revision!==row.revision)return reply({error:'Refresh before saving. The cloud copy changed.'},409)
   let message=''; const patch:any={}
@@ -64,13 +64,14 @@ Deno.serve(async req=>{
    try{message+=' · '+await signals(s)}catch{message+=' · Embedding unavailable'}
    patch.last_scan=new Date().toISOString();patch.health=message
   }else if(action==='queue'){
+   if(!row.mail_sender||data.sender!==row.mail_sender||!row.mail_verified_at||Date.now()-Date.parse(row.mail_verified_at)>=14400000)throw Error('Mailbox not verified. Use the manual draft option.')
    const i=s.items.find((x:any)=>x.id===data.id)
    const c=s.candidates.find((x:any)=>x.id===i?.candidate_id)
    const j=s.jobs.find((x:any)=>x.id===i?.job_id)
    const email=String(data.email||'').toLowerCase().trim()
    if(!i||!c?.consent||c.demo||!j||j.demo||i.stage!=='approved'||i.mailTo||!i.resume||i.blockers.length||i.questions.length||s.items.some((x:any)=>x.candidate_id===c.id&&['accepted','placed'].includes(x.stage)))throw Error('Case is not eligible for mail.')
    const addresses=j.description.toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g)||[]
-   if(!addresses.includes(email)||!data.confirmed||!/(apply|submit|send|email|resume|résumé)/i.test(j.description))throw Error('Confirm the exact application address from the listing.')
+   if(!addresses.includes(email)||data.confirmed!==true||!/(apply|submit|send|email|resume|résumé)/i.test(j.description))throw Error('Confirm the exact application address from the listing.')
    i.mailTo=email;i.mailStatus='queued'
    i.history.push({at:new Date().toISOString(),stage:i.stage,note:'Authorized email application and at most one follow-up to '+email})
    message='Queued for employer verification.'

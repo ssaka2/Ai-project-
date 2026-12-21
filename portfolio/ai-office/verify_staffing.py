@@ -37,6 +37,9 @@ def run(hosted=False):
                                  ('offer','Demo offer'),('accepted','Demo acceptance'),
                                  ('placed','Started work on 2025-04-01')]:
                 case.click()
+                if hosted and stage == 'applied':
+                    expect(page.get_by_role('button', name='Copy résumé')).to_be_visible()
+                    expect(page.locator('a[href^="mailto:"]')).to_have_count(0)
                 if stage == 'applied':
                     expect(page.locator('#detail a')).to_have_attribute('href','https://example.org/demo/yes')
                 page.locator('#advance select').select_option(stage)

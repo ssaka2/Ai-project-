@@ -1,3 +1,4 @@
+import {drafts} from './outreach.mjs'
 import {act} from './desk.mjs'
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open("staffing-pilot",1);
@@ -179,6 +180,13 @@ function documentPanel(title,text) {
   }));
   return panel;
 }
+function copyButton(label,value){
+  const b=button(label,async()=>{
+    try{await navigator.clipboard.writeText(value);b.textContent="Copied";setTimeout(()=>b.textContent=label,1600);}
+    catch {const t=el("textarea");t.value=value;t.readOnly=true;b.after(t);t.select();}
+  });
+  return b;
+}
 function openCase(x,c,j) {
   const id = x.id;
   const problems = [...x.blockers,...x.questions];
@@ -188,14 +196,25 @@ function openCase(x,c,j) {
     documentPanel("Job description",j.description),documentPanel("Résumé",x.resume),documentPanel("Cover letter",x.cover_letter));
   if (Number.isFinite(x.semantic)) detail.append(el("p","AI similarity · "+x.semantic+" / 100. A ranking aid only."));
   if (x.mailTo) detail.append(el("p","Email to "+x.mailTo+" · "+x.mailStatus));
-  if (state.cloud && x.stage==="approved" && !x.mailTo && !c.demo && c.consent && !problems.length) {
-    const emails=[...new Set(j.description.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/ig)||[])];
-    if (emails.length) {
-      const queue=form([["email","Verified application address",emails.map(e=>[e,e])],
-       ["confirmed","I confirmed this employer accepts applications here. The candidate approves sending these drafts from ssaka2@govst.edu and one follow-up after five business days if no reply.","checkbox"]],{},"Queue email for verification",d=>post("queue",{...d,id}));
+  const optionsForMail=drafts(x,c,j,state.items);
+  if (x.stage==="approved" && c.consent && !problems.length && !x.mailTo) {
+    detail.append(group("cluster",copyButton("Copy name",c.name),copyButton("Copy email",c.email),copyButton("Copy résumé",x.resume),copyButton("Copy letter",x.cover_letter)));
+    if (!optionsForMail.length) detail.append(el("small","Use the employer portal. No verified application email is available here."));
+  }
+  if (!c.demo && optionsForMail.length) {
+    for (const d of optionsForMail) {
+      const link=el("a",d.applied?"Open follow-up draft":"Open application draft","link");
+      link.href=d.href;
+      detail.append(group("box",el("b",d.email),el("p",d.applied?"Check for replies first. Send only once if permitted.":"Verify the posting accepts applications here. Review the sender and contents before sending."),
+        group("cluster",link,copyButton("Copy full draft",d.full)),
+        el("small",d.short?"Large packet. Paste the full draft or attach your résumé before sending.":"Opening a draft sends nothing. Record delivery separately.")));
+    }
+    if (state.cloud && x.stage==="approved" && state.mailReady && state.mailSender) {
+      const queue=form([["email","Employer address",optionsForMail.map(d=>[d.email,d.email])],
+       ["confirmed","The candidate approved this packet from "+state.mailSender+" and one follow-up after five business days. I verified the address and have not sent this manually.","checkbox"]],{},"Queue email for verification",d=>post("queue",{...d,id,sender:state.mailSender}));
       queue.elements.confirmed.required=true;
-      detail.append(el("p","Email delivery requires an active mailbox. Queued does not mean sent.","alert"),queue);
-    } else detail.append(el("small","No application email found. Apply through the employer portal."));
+      detail.append(queue);
+    }
   }
   if (x.brief) detail.append(documentPanel("Preparation brief",x.brief));
   if (state.ai) detail.append(button("Prepare AI brief",()=>post("brief",{id})));
@@ -206,7 +225,7 @@ function openCase(x,c,j) {
     verify.elements.note.required = true;
     detail.append(verify);
   }
-  if (x.stage==="approved" && c.consent && !problems.length && /^https:\/\//i.test(j.url)) {
+  if (x.stage==="approved" && !x.mailTo && c.consent && !problems.length && /^https:\/\//i.test(j.url)) {
     const link = el("a","Open employer application ↗","link");
     link.href = j.url;
     link.target = "_blank";
@@ -238,6 +257,7 @@ function render() {
   if (!state) return;
   const {candidates,jobs,items,boards} = state;
   $("#mode").textContent=state.cloud ? "Cloud desk · Hourly scan · "+(state.last_scan?new Date(state.last_scan).toLocaleString():"Waiting")+" · "+state.health : "Local desk · Saved in this browser only. Switch to Cloud desk for hourly agents.";
+  if(state.cloud) $("#mode").textContent+=state.mailReady?" · Mail verified":" · Mail paused. Drafts available.";
   $("#connect").textContent=state.cloud?"Lock cloud":"Cloud desk";
   const cards = [
     ["Candidates",candidates.length], ["US jobs",jobs.length],
