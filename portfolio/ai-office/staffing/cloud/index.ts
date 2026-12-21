@@ -33,6 +33,15 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{headers:cors})
  if(req.method!=='POST')return reply({error:'POST required'},405)
  try{
+  if(new URL(req.url).pathname.endsWith('/activate')){
+   const {ticket,code}=await req.json()
+   if(typeof ticket!=='string'||!/^[a-f0-9]{64}$/.test(ticket)||!await db('rpc/staffing_use_invite','POST',{ticket}))
+    return reply({error:'Link expired, used or invalid.'},403)
+   if(typeof code!=='string'||!/^\d{6}$/.test(code))return reply({error:'Enter six digits.'},400)
+   const rpc=(op:string,args={})=>db('rpc/staffing_transport','POST',{op,args})
+   try{return reply(await transport('verifyMail',{code,received:true},rpc))}
+   catch{return reply({error:'Verification failed. Check the AgentMail code. Five attempts per link.'},400)}
+  }
   const passcode=req.headers.get('x-desk-key')||''
   if(!/^[a-f0-9]{48,64}$/.test(passcode))return reply({error:'Unlock cloud access.'},401)
   const {action,data={},revision}=await req.json()

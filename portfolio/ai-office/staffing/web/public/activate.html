@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verify mailbox · Staffing Desk</title>
+<link rel="stylesheet" href="/activate.css"><script src="/activate.js" defer></script></head>
+<body><main>
+<strong>STAFFING DESK</strong>
+<h1>Verify your mailbox</h1>
+<p id="hint">Enter the six digits from AgentMail’s separate verification email to activate saka-staffing@agentmail.to. Only approved, queued applications can be sent.</p>
+<form hidden>
+<label for="code">AgentMail code</label>
+<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="000000">
+<button>Verify mailbox</button>
+</form>
+<p role="status" id="result">Open the private link from your Staffing Desk email.</p>
+</main></body></html>
