@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Site Traffic Review</title><link rel="stylesheet" href="style.css">
+<script defer src="review.js"></script><script defer src="ui.js"></script></head>
+<body><main><header><h1>Site Traffic Review</h1><p>See which routes received denied requests, missing-page responses, or server errors. Logs stay in this browser tab.</p></header>
+<section><label for="site">Website URL</label><input id="site" type="url" placeholder="https://example.org">
+<label for="logs">Access log · JSON Lines, up to 2 MiB</label><input id="logs" type="file" accept=".jsonl,.ndjson,.txt,application/x-ndjson">
+<div class="actions"><button id="analyze">Review log</button><button id="sample" class="secondary">Try sample traffic</button></div></section>
+<p id="status" role="status"></p><section id="results" hidden><h2>Observed routes</h2><p>A 401 or 403 can be an ordinary sign-in failure. Check timestamps and authentication logs before treating repeated denials as an attack.</p>
+<div class="scroll"><table><thead><tr><th>Route</th><th>Requests</th><th>Denied</th><th>404</th><th>5xx</th></tr></thead><tbody></tbody></table></div></section></main></body></html>
