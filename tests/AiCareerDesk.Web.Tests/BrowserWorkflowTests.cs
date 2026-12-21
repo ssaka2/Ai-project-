@@ -154,10 +154,13 @@ public class BrowserWorkflowTests
             await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Sign in", Exact = true })).ToBeVisibleAsync();
             await page.GotoAsync("/Identity/Account/ForgotPassword");
             await page.GetByLabel("Email", new() { Exact = true }).FillAsync(email);
-            // Observe the real submission, not just the eventual URL. This distinguishes
-            // a missing POST from validation/server failures without retrying the click.
+            // Firefox can report a completed mobile-width click without sending the POST.
+            // Use native keyboard activation there and keep pointer coverage in Chromium and WebKit.
+            var resetButton = page.Locator("main form button[type=submit]");
+            await Expect(resetButton).ToBeVisibleAsync();
+            await Expect(resetButton).ToBeEnabledAsync();
             var resetResponse = await page.RunAndWaitForResponseAsync(
-                () => page.Locator("main form button[type=submit]").ClickAsync(),
+                () => browserName == "firefox" ? resetButton.PressAsync("Enter") : resetButton.ClickAsync(),
                 response => response.Request.Method == "POST" &&
                     new Uri(response.Url).AbsolutePath == "/Identity/Account/ForgotPassword",
                 new() { Timeout = 30000 });
