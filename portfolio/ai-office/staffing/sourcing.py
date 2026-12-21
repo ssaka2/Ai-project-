@@ -20,6 +20,16 @@ _STATES = set(('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD M
                'WA WV WI WY').split())
 
 
+_STATE_NAMES = set((
+    'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|'
+    'Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|'
+    'Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|'
+    'New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|'
+    'Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|'
+    'West Virginia|Wisconsin|Wyoming'
+).casefold().split('|'))
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -53,8 +63,12 @@ def _in_us(location, country):
         return bool(re.fullmatch(_US, country, re.I))
     if re.search(r'(?<!\w)' + _US + r'(?!\w)', location, re.I):
         return True
-    match = re.search(r',\s*([A-Z]{2})(?:\s+\d{5})?(?:\s*\(.*\))?$', location)
-    return bool(match and match[1] in _STATES)
+    tail = location.rsplit(',', 1)[-1].strip()
+    region = re.sub(r'(?:\s+\d{5}(?:-\d{4})?)?(?:\s*\([^()]*\))?$', '', tail).strip()
+    if ',' in location and region.upper() in _STATES:
+        return True
+    # Georgia alone may refer to the country. Require explicit US evidence in that case.
+    return region.casefold() in _STATE_NAMES and (',' in location or region.casefold() != 'georgia')
 
 
 def _url(value):

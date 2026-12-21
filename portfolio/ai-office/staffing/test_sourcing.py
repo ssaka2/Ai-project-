@@ -32,6 +32,15 @@ class SourcingTests(unittest.TestCase):
         self.assertEqual(jobs, [dict(self.job, description='C# & SQL', remote=False,
                                      country='US', sponsorship='unknown')])
 
+    def test_provider_state_names_and_case(self):
+        for location in ['Chicago, Illinois', 'New York, New York', 'Chicago, iL 60601', 'Boston, ma (Hybrid)']:
+            with self.subTest(location=location):
+                gh = dict(title='Engineer', location={'name': location}, absolute_url=self.job['url'])
+                lever = dict(text='Engineer', categories={'location': location}, hostedUrl=self.job['url'])
+                self.assertEqual(len(self.fetch('greenhouse', {'jobs': [gh]})), 1)
+                self.assertEqual(len(self.fetch('lever', [lever])), 1)
+                self.assertFalse(self.fetch('lever', [dict(lever, country='CA')]))
+
     def test_lever(self):
         item = dict(text='Engineer', categories={'location':'Remote'}, country='us',
                     workplaceType='remote', hostedUrl='https://jobs.lever.co/acme/abc',
