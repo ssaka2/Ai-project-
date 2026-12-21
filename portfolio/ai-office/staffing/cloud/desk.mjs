@@ -46,9 +46,13 @@ export async function act(s,a,d){
   s.boards=s.boards.filter(x=>x.id!==d.id)
  }else if(a==='sync'){
   let count=0,failed=0;
+  const known=new Set(s.jobs.map(jobKey));
   for(let b of s.boards)try{
    let jobs=await fetchJobs(b.provider,b.board);
-   count+=jobs.filter(j=>add(s,j)).length;
+   for(const j of jobs){
+    const k=jobKey(j);
+    if(!known.has(k)){known.add(k);s.jobs.push({...j,id:uid()});count++}
+   }
    b.status=jobs.length+' US roles · '+clock().slice(0,16)+' UTC'
   }catch{failed++;b.status='Feed unavailable. Check board slug or add jobs manually.'}
   assign(s);msg=count+' new jobs · '+failed+' unavailable boards'

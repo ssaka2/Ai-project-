@@ -16,9 +16,9 @@ async function signals(s:any,probe=false){
  const candidate=s.candidates.find((c:any)=>c.consent&&!c.demo&&s.items.some((i:any)=>i.candidate_id===c.id&&i.stage==='prepared'&&i.semantic==null))
  if(!candidate&&!probe)return 'No pending AI comparisons'
  const model=new Supabase.ai.Session('gte-small')
- const embed=(v:string)=>model.run(v.slice(0,900),{mean_pool:true,normalize:true})
+ const embed=(v:string)=>model.run(v.slice(0,260),{mean_pool:true,normalize:true})
  const left=await embed(candidate?candidate.target_role+' '+candidate.skills.join(' '):'C# .NET developer')
- const cases=probe?[{}]:s.items.filter((i:any)=>i.candidate_id===candidate.id&&i.stage==='prepared'&&i.semantic==null).sort((a:any,b:any)=>b.score-a.score).slice(0,4)
+ const cases=probe?[{}]:s.items.filter((i:any)=>i.candidate_id===candidate.id&&i.stage==='prepared'&&i.semantic==null).sort((a:any,b:any)=>b.score-a.score).slice(0,1)
  for(const i of cases){
   const job=s.jobs.find((j:any)=>j.id===i.job_id)
   const right=await embed(probe?'Software engineer C#':job.title+' '+job.description)

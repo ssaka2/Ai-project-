@@ -5,5 +5,5 @@ create function staffing.invoke(action text) returns bigint language sql securit
   body:=jsonb_build_object('action',action),timeout_milliseconds:=40000)
 $$;
 revoke all on function staffing.invoke(text) from public,anon,authenticated;
-select cron.schedule('desk-hourly','7 * * * *','select staffing.invoke(''scan'')');
+select cron.schedule('desk-hourly','1 * * * *','select staffing.invoke(''scan'')');
 select cron.schedule('desk-mail-reconcile','*/10 * * * *','select staffing.reconcile()');
