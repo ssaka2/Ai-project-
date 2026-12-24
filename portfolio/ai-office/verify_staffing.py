@@ -75,6 +75,8 @@ def run(hosted=False):
                 with page.expect_download() as download:
                     page.get_by_text('Download JSON').click()
                 assert download.value.path().read_text() == preview
+                if output := os.getenv('STAFFING_EXPORT'):
+                    download.value.save_as(output)
                 page.locator('#close').click()
                 page.route('https://szalpqiidotcpkvzawuz.supabase.co/**', lambda route: route.fulfill(
                     headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-desk-key'},

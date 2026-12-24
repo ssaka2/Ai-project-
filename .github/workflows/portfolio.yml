@@ -321,6 +321,31 @@ jobs:
           python -m pip install -r portfolio/booking-web-api/requirements-browser.txt
           python -m playwright install --with-deps chromium
       - name: Exercise staffing through confirmed start
+        env:
+          STAFFING_EXPORT: ${{ runner.temp }}/staffing-export.json
         run: python portfolio/ai-office/verify_staffing.py
       - name: Verify AI Office browser workflows
         run: python portfolio/ai-office/verify_browser.py
+
+      # Use the in-tree importer once #67 lands. Until then test its reviewed revision.
+      - name: Check out CareerDesk importer from PR 67 when absent
+        if: hashFiles('src/AiCareerDesk.Web/Services/JobImporter.cs') == ''
+        uses: actions/checkout@v7
+        with:
+          ref: e50fc5410d2033098cc94b3aebde2c38b1fda50b
+          path: careerdesk-import
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Import Chromium download with CareerDesk and verify account isolation
+        env:
+          STAFFING_EXPORT: ${{ runner.temp }}/staffing-export.json
+        run: |
+          test -s "$STAFFING_EXPORT"
+          root=.
+          if [ -d careerdesk-import ]; then root=careerdesk-import; fi
+          project=tests/AiCareerDesk.Web.Tests
+          cp portfolio/ai-office/staffing/StaffingExportTests.cs "$root/$project/"
+          cd "$root"
+          dotnet test "$project/AiCareerDesk.Web.Tests.csproj" --filter 'FullyQualifiedName~StaffingExportTests|FullyQualifiedName~JobImportTests' --logger 'console;verbosity=normal'
