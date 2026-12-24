@@ -92,7 +92,7 @@ Deno.serve(async req=>{
    i.history.push({at:new Date().toISOString(),stage:i.stage,note:'Authorized email application and at most one follow-up to '+email})
    message='Queued for employer verification.'
   }else{
-   if(!['demo','job','board','remove_board','candidate','transition','verify','erase','sync'].includes(action))throw Error('Unsupported action')
+   if(!['demo','job','listing','board','remove_board','candidate','transition','verify','erase','sync'].includes(action))throw Error('Unsupported action')
    if(action==='board'&&s.boards.length>=5)throw Error('Pilot limit: five boards.')
    message=await act(s,action,data)
    for(const i of s.items){

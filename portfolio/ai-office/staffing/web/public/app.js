@@ -188,9 +188,48 @@ function copyButton(label,value){
   });
   return b;
 }
+import {verified} from './flow.mjs'
+function guardLink(link,j) {
+  if (j.demo) return;
+  const revision=state.revision;
+  const destination=link.href;
+  link.removeAttribute("href");
+  link.setAttribute("role","link");
+  link.tabIndex=0;
+  link.onkeydown=e=>{ if(e.key==="Enter")link.click(); };
+  link.onclick=async event=>{
+    event.preventDefault();
+    try {
+      const current=await records();
+      if (current.revision!==revision || !verified(j)) throw Error();
+      if (destination.startsWith("mailto:")) window.location.assign(destination);
+      else window.open(destination,"_blank","noopener,noreferrer");
+    } catch { notify("Refresh and verify this listing before continuing."); }
+  };
+}
+function listingLabel(j) {
+  if (j.demo) return "Demo";
+  const status = verified(j) ? "Open" : j.listing==="closed" ? "Closed" : "Unverified";
+  return status+" · "+(j.verified_at ? "Last verified "+j.verified_at : "No employer check yet");
+}
+function viewListing(j) {
+  show(j.title,el("p",j.company+" · "+j.location),el("small","Sponsorship · "+j.sponsorship),
+    el("p",listingLabel(j)),el("p",j.url),el("pre",j.description));
+  if (j.demo) return;
+  const f=form([
+    ["status","Employer confirmation",[["","Choose status"],["open","Open"],["closed","Closed"]]],
+    ["description","Current employer description","textarea"],
+    ["evidence","Employer confirmation or source","textarea"]
+  ],{description:j.description},"Record listing check",data=>post("listing",{...data,id:j.id}));
+  f.elements.evidence.required=true;
+  f.elements.status.onchange=()=>f.elements.description.required=f.elements.status.value==="open";
+  detail.append(f);
+  for (const h of [...(j.checks||[])].reverse()) detail.append(el("p",h.at+" · "+h.status+" · "+h.evidence));
+}
 function openCase(x,c,j) {
   const id = x.id;
   const problems = [...x.blockers,...x.questions];
+  if (!j.demo && !verified(j)) problems.push("Applications paused. Verify the opening with the employer.");
   show(j.title,el("p",j.company+" · "+j.location),group("spread",el("strong",c.name),button("Edit candidate",()=>candidate(c))),
     group("box",el("span",x.stage,"badge"),el("h3",x.task.agent),el("p",x.task.action),el("small",x.task.due ? "Due "+x.task.due : "")),
     el("p",x.score+"% of candidate skills mentioned · "+(x.evidence.join(", ")||"No matching skills")),
@@ -206,6 +245,7 @@ function openCase(x,c,j) {
     for (const d of optionsForMail) {
       const link=el("a",d.applied?"Open follow-up draft":"Open application draft","link");
       link.href=d.href;
+      guardLink(link,j);
       detail.append(group("box",el("b",d.email),el("p",d.applied?"Check for replies first. Send only once if permitted.":"Verify the posting accepts applications here. Review the sender and contents before sending."),
         group("cluster",link,copyButton("Copy full draft",d.full)),
         el("small",d.short?"Large packet. Paste the full draft or attach your résumé before sending.":"Opening a draft sends nothing. Record delivery separately.")));
@@ -217,6 +257,7 @@ function openCase(x,c,j) {
       detail.append(queue);
     }
   }
+  if (!j.demo) detail.append(el("p",listingLabel(j)),button("Check listing",()=>viewListing(j)));
   if (x.brief) detail.append(documentPanel("Preparation brief",x.brief));
   if (state.ai) detail.append(button("Prepare AI brief",()=>post("brief",{id})));
   if (!c.consent) detail.append(el("p","Candidate consent is required before approval or submission.","alert"));
@@ -229,6 +270,7 @@ function openCase(x,c,j) {
   if (x.stage==="approved" && !x.mailTo && c.consent && !problems.length && /^https:\/\//i.test(j.url)) {
     const link = el("a","Open employer application ↗","link");
     link.href = j.url;
+    guardLink(link,j);
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     detail.append(link,el("small","Submit directly with the employer. Record the confirmation below."));
@@ -288,7 +330,7 @@ function render() {
   } else if (view==="jobs") {
     for (const j of jobs) if (match(j.company,j.title,j.location,j.description)) {
       list.append(group("row spread",pair(j.title,j.company+" · "+j.location+(j.remote?" · Remote":"")),
-        button("View job",()=>show(j.title,el("p",j.company+" · "+j.location),el("small","Sponsorship · "+j.sponsorship),el("pre",j.description)))));
+        el("small",listingLabel(j)),button("View job",()=>viewListing(j))));
     }
   } else if (view==="candidates") {
     for(const c of candidates) if (match(c.name,c.email,c.target_role,...c.skills)) {
@@ -304,7 +346,8 @@ function render() {
       const row = button("",()=>openCase(x,c,j),"case");
       row.append(pair(c.name,c.target_role),pair(j.title,j.company+" · "+j.location),
         group("",el("span",x.stage,"badge"),el("small",x.score+"% skill overlap")),
-        pair(x.task.agent+(x.task.due?" · "+x.task.due:""),x.task.action),el("span","→","arrow"));
+        !j.demo && (!verified(j) || x.outreachPaused) && ["prepared","approved","applied"].includes(x.stage)
+          ? pair("Outreach paused",listingLabel(j)) : pair(x.task.agent+(x.task.due?" · "+x.task.due:""),x.task.action),el("span","→","arrow"));
       list.append(row);
     }
   }

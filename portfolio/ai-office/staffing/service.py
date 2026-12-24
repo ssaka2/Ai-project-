@@ -57,7 +57,7 @@ def match(state, refresh=None):
         if not c['consent']:
             continue
         for job in state['jobs']:
-            if c.get('demo', False) != job.get('demo', False):
+            if job.get('listing') == 'closed' or c.get('demo', False) != job.get('demo', False):
                 continue
             item = pairs.get((c['id'], job['id']))
             if item and (refresh != c['id'] or item['stage'] not in ('prepared','approved')):
@@ -71,15 +71,67 @@ def match(state, refresh=None):
                                         note='Profile refreshed. Review again.' if refresh else 'Drafts prepared.'))
 
 
-def add_jobs(state, jobs):
-    known = {sourcing.job_key(j) for j in state['jobs']}
+def verified(job):
+    if job.get('demo'):
+        return True
+    try:
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(job['verified_at'])
+        return job.get('listing') == 'open' and 0 <= age.total_seconds() < 86400
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+def source(board):
+    return board['provider'] + '/' + board['board'].lower()
+
+
+def refresh_listing(state, job, row, closed=False):
+    changed = any(job.get(k) != row[k] for k in row if k not in ('url', 'id', 'closed'))
+    reset = changed or job.get('listing') not in ('open', 'unverified')
+    if closed:
+        reset = job.get('listing') != 'closed'
+    else:
+        job.update(row)
+    job.update(listing='closed' if closed else 'open', verified_at=now())
+    if not reset:
+        return
+    for item in state['items']:
+        if item['job_id'] != job['id'] or item['stage'] not in ('prepared', 'approved'):
+            continue
+        candidate = find(state['candidates'], item['candidate_id'])
+        item.update(stage='prepared', updated_at=now(), resume='', cover_letter='', brief='')
+        if not closed and candidate['consent']:
+            item.update(intake.prepare(candidate, job))
+        item['history'].append(dict(stage='prepared', at=item['updated_at'], evidence='',
+                                    note='Listing closed.' if closed else 'Listing refreshed. Review again.'))
+
+
+def add_jobs(state, jobs, board=None):
+    known = {sourcing.job_key(j): j for j in state['jobs']}
+    origin = source(board) if board else None
+    missing = {j['id'] for j in state['jobs'] if origin and j.get('source') == origin}
     count = 0
-    for job in jobs:
-        key = sourcing.job_key(job)
-        if key not in known:
-            known.add(key)
-            state['jobs'].append(dict(job, id=new_id()))
+    for raw in jobs:
+        row = {k: v for k, v in raw.items() if k not in ('id', 'closed')}
+        key = sourcing.job_key(row)
+        job = known.get(key)
+        if job and (not origin or job.get('demo') or job.get('source') not in (None, origin)):
+            continue
+        closed = raw.get('closed') is True
+        if not job:
+            if closed:
+                continue
+            job = known[key] = dict(row, id=new_id(), listing='unverified')
+            state['jobs'].append(job)
             count += 1
+        if origin:
+            job['source'] = origin
+            if closed or row.get('description'):
+                missing.discard(job['id'])
+                refresh_listing(state, job, row, closed)
+    for job in state['jobs']:
+        if job['id'] in missing and job.get('listing') != 'closed':
+            job['listing'] = 'unverified'
     return count
 
 
@@ -134,6 +186,19 @@ def change(state, action, data):
             return 'Already tracked. No duplicate created.'
         match(state)
         return 'Job saved and matched.'
+    if action == 'listing':
+        job = find(state['jobs'], data.get('id'))
+        proof = data.get('evidence')
+        if job.get('demo') or not isinstance(proof, str) or not 1 <= len(proof.strip()) <= 1000 or data.get('status') not in ('open', 'closed'):
+            raise ValueError('Record employer evidence for an open or closed listing.')
+        closed = data['status'] == 'closed'
+        row = {} if closed else sourcing.normalize_job(dict(job, description=data.get('description')))
+        if not closed and not row['description']:
+            raise ValueError('Confirm the current job description.')
+        refresh_listing(state, job, row, closed)
+        job.setdefault('checks', []).append(dict(at=job['verified_at'], status=data['status'], evidence=proof.strip()))
+        match(state)
+        return 'Employer check recorded.'
     if action == 'board':
         board, provider = data.get('board'), data.get('provider')
         if provider not in ('greenhouse', 'lever') or not isinstance(board, str) or not re.fullmatch(
@@ -144,7 +209,9 @@ def change(state, action, data):
         state['boards'].append(dict(id=new_id(), board=board, provider=provider, status='Awaiting sync'))
         return 'Board added. Sync now or wait for the hourly scan.'
     if action == 'remove_board':
-        state['boards'].remove(find(state['boards'], data.get('id')))
+        board = find(state['boards'], data.get('id'))
+        add_jobs(state, [], board)
+        state['boards'].remove(board)
         return 'Board removed. Existing jobs retained.'
     if action not in ('transition','verify'):
         raise ValueError('Unknown staffing action.')
@@ -163,6 +230,8 @@ def change(state, action, data):
         item.update(questions=[], updated_at=now())
         return 'Confirmations recorded. Any blockers still apply.'
     target = data.get('target')
+    if target in ('approved', 'applied') and not verified(find(state['jobs'], item['job_id'])):
+        raise ValueError('Verify the opening before approval or application.')
     if target in ('rejected','withdrawn') and not note.strip():
         raise ValueError('Record feedback or enter "reason unknown".')
     if not candidate['consent'] and target != 'withdrawn':
@@ -226,10 +295,9 @@ class Desk:
                     current = next((b for b in state['boards'] if b['id']==board['id']), None)
                     if not current:
                         return 0
-                    added = add_jobs(state, jobs)
+                    added = add_jobs(state, jobs, current)
                     current['status'] = (error or f'{added} new of {len(jobs)} US jobs') + ' · ' + now()[:16] + ' UTC'
-                    if added:
-                        match(state)
+                    match(state)
                     return added
                 total += self.write(save)
             return f'{total} new jobs. {failures} boards failed.'

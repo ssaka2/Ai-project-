@@ -98,8 +98,10 @@ export async function fetchJobs(provider,board) {
   for (const row of rows.slice(0,1000)) {
     if (!row || typeof row!=='object') continue;
     try {
-      const job=convert(provider,board,row), key=jobKey(job);
-      if (!jobs.has(key)) jobs.set(key,job);
+      const closed=row.closed===true || row.status==='closed';
+      const url=provider==='greenhouse'?row.absolute_url:row.hostedUrl||row.applyUrl;
+      const job=closed?{url,closed:true}:convert(provider,board,row), key=jobKey(job);
+      if (closed || !jobs.has(key)) jobs.set(key,job);
     } catch { continue; }
     if (jobs.size>=100) break;
   }

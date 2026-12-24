@@ -1,4 +1,9 @@
 // Pure workflow decisions. The caller owns authentication, consent checks and storage.
+export function verified(job) {
+  const age = Date.now() - Date.parse(job.verified_at);
+  return job.listing === 'open' && age >= 0 && age < 86400000;
+}
+
 export const TRANSITIONS = {
   matched: ['prepared', 'withdrawn'],
   prepared: ['approved', 'withdrawn'],

@@ -1,6 +1,7 @@
+import {verified} from './flow.mjs'
 const clean = v => String(v||'').replace(/[\r\n\u0000-\u001f]+/g,' ').trim();
 export function drafts(item,c,j,items,today=new Date().toISOString().slice(0,10)){
- if(!c.consent||item.mailTo||item.questions.length||item.blockers.length||items.some(i=>i.candidate_id===item.candidate_id&&['accepted','placed'].includes(i.stage)))return [];
+ if(item.outreachPaused||!verified(j)||!c.consent||item.mailTo||item.questions.length||item.blockers.length||items.some(i=>i.candidate_id===item.candidate_id&&['accepted','placed'].includes(i.stage)))return [];
  const applied=item.stage==='applied';
  if(applied && (!item.task.due||item.task.due>today||item.history.filter(h=>h.stage==='applied').length!==1))return [];
  if(!applied&&item.stage!=='approved')return [];

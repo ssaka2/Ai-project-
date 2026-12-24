@@ -71,3 +71,68 @@ class Workflow(unittest.TestCase):
             self.act('brief', self.ready)
             self.assertNotIn(self.candidate['email'], generate.call_args.args[1])
         self.assertEqual(self.desk.snapshot()['items'][0]['stage'], 'prepared')
+
+    def listing_fixture(self):
+        candidate = dict(self.candidate, email='realistic@example.org')
+        candidate.pop('demo')
+        candidate.pop('id')
+        self.act('candidate', candidate)
+        self.act('board', dict(provider='greenhouse', board='example'))
+        row = dict(company='Example', title='Software Engineer', description='C# and SQL Server .NET',
+                   location='Chicago, IL', country='US', remote=False, sponsorship='yes',
+                   url='https://example.org/jobs/1')
+        self.scan([row])
+        self.ready = self.desk.snapshot()['items'][-1]
+        return row
+
+    def scan(self, rows):
+        with patch('staffing.sourcing.fetch_jobs', side_effect=[rows]):
+            self.act('sync', {})
+        return self.desk.snapshot()['jobs'][-1]
+
+    def test_missing_and_failed_feed_pause_without_closing(self):
+        row = self.listing_fixture()
+        self.advance('approved')
+        before = self.desk.snapshot()['jobs'][-1]
+        approved_item = self.desk.snapshot()['items'][-1]
+        for result in ([], ValueError('offline'), [dict(row, description='')]):
+            job = self.scan(result)
+            self.assertEqual(job['listing'], 'unverified')
+            self.assertEqual(job['verified_at'], before['verified_at'])
+            with self.assertRaisesRegex(ValueError, 'Verify'):
+                self.advance('applied', 'Receipt')
+            self.assertEqual(self.scan([row])['listing'], 'open')
+            before = self.desk.snapshot()['jobs'][-1]
+            self.assertEqual(self.desk.snapshot()['items'][-1], approved_item)
+
+    def test_changed_reopened_and_submitted(self):
+        row = self.listing_fixture()
+        self.advance('approved')
+        self.scan([dict(row, description='SQL Server', url=row['url']+'?utm_source=x')])
+        item = self.desk.snapshot()['items'][-1]
+        self.assertEqual(item['stage'], 'prepared')
+        self.assertEqual(item['id'], self.ready['id'])
+        self.assertNotEqual(item['score'], self.ready['score'])
+        closed = dict(url=row['url'], closed=True)
+        self.scan([closed])
+        self.assertEqual(self.scan([])['listing'], 'closed')
+        self.assertFalse(self.desk.snapshot()['items'][-1]['resume'])
+        with self.assertRaisesRegex(ValueError, 'Verify'):
+            self.advance('approved')
+        self.scan([row])
+        self.advance('approved')
+        self.advance('applied', 'Test receipt')
+        sent = self.desk.snapshot()['items']
+        for rows in ([closed], [row], [dict(row, description='New requirements')]):
+            self.scan(rows)
+            self.assertEqual(self.desk.snapshot()['items'], sent)
+
+    def test_legacy_and_expired_checks_require_employer_evidence(self):
+        self.listing_fixture()
+        job = self.desk.snapshot()['jobs'][-1]
+        for date in (None, '2000-01-01T00:00:00Z', '2099-01-01T00:00:00Z'):
+            self.desk.write(lambda s: s['jobs'][-1].update(verified_at=date))
+            with self.assertRaisesRegex(ValueError, 'Verify'):
+                self.advance('approved')
+        self.act('listing', dict(job, status='open', evidence='Employer confirmed'))
+        self.advance('approved')

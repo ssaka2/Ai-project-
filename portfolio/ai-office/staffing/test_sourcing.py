@@ -78,6 +78,12 @@ class SourcingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sourcing.fetch_jobs('greenhouse', 'acme')
 
+    def test_explicit_closures_need_only_the_original_link(self):
+        url = self.job['url']
+        expected = [dict(url=url, closed=True)]
+        self.assertEqual(self.fetch('greenhouse', {'jobs': [dict(status='closed', absolute_url=url)]}), expected)
+        self.assertEqual(self.fetch('lever', [dict(closed=True, hostedUrl=url)]), expected)
+
 
 if __name__ == '__main__':
     unittest.main()

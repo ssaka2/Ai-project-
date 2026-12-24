@@ -169,8 +169,14 @@ def fetch_jobs(provider: str, board: str) -> list[dict]:
         if not isinstance(row, dict):
             continue
         try:
-            job = _convert(provider, board, row)
-            unique.setdefault(job_key(job), job)
+            if row.get('closed') is True or row.get('status') == 'closed':
+                url = row.get('absolute_url') if provider == 'greenhouse' else row.get('hostedUrl') or row.get('applyUrl')
+                job = dict(url=url, closed=True)
+            else:
+                job = _convert(provider, board, row)
+            key = job_key(job)
+            if job.get('closed') or key not in unique:
+                unique[key] = job
         except ValueError:
             continue
         if len(unique) == _MAX_JOBS:

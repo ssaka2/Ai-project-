@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {transport} from './transport.mjs'
 const recipient='apply@company.example'
-const base={id:'test',status:'queued',recipient,posting:{title:'Engineer',description:'Apply by email. Send your resume to '+recipient,country:'US'},resume:'Sample experience',letter:'Sample letter',name:'Test Candidate',contact:'test@example.org'}
+const base={id:'test',status:'queued',recipient,posting:{listing:'open',verified_at:new Date().toISOString(),title:'Engineer',description:'Apply by email. Send your resume to '+recipient,country:'US'},resume:'Sample experience',letter:'Sample letter',name:'Test Candidate',contact:'test@example.org'}
 async function scenario({active=true,claim=true,packet=base,messages=[],thread=[],fail=false}={}){
  const sent=[],events=[];
  const rpc=async(op,args)=>{
@@ -36,3 +36,7 @@ for(const opts of [{thread:[original,{}]},{thread:[original],messages:[{from:rec
  assert.equal((await scenario({packet,...opts})).sent.length,0)
 assert.equal((await scenario({fail:true})).events[0].outcome,'hold')
 console.log('Mail application, duplicate, recipient, follow-up, reply, bounce and uncertain-send checks passed')
+for(const state of [{listing:'unverified'},{listing:'closed'},{verified_at:null},{verified_at:'2001-01-01T00:00:00Z'}]){
+ const posting={...base.posting,...state}
+ assert.equal((await scenario({packet:{...base,posting}})).sent.length,0)
+}

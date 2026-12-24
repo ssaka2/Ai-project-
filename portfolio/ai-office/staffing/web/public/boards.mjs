@@ -43,5 +43,9 @@ export function normalizeJob(job) {
 export async function fetchJobs(provider,board){
  const r=await fetch('/api/jobs?'+new URLSearchParams({provider,board}));
  if(!r.ok)throw Error('Feed unavailable');
- return (await r.json()).jobs.map(normalizeJob)
+ return (await r.json()).jobs.map(j=>{
+   if(j.closed!==true)return normalizeJob(j);
+   link(j.url);
+   return {url:j.url,closed:true};
+ })
 }
