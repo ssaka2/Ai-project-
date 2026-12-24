@@ -57,7 +57,10 @@ function reconcile(s,b,rows,known){
   j.source=origin;
   if(row.closed || row.description){
    missing.delete(j);
-   refresh(s,j,row,!!row.closed);
+   // Board metadata must never replace the local UUID or reset an approval.
+   const {postingId,...listing}=row;
+   if(!row.closed)j.postingId=postingId || '';
+   refresh(s,j,listing,!!row.closed);
   }
  }
  for(const j of missing)if(j.listing!=='closed')j.listing='unverified';
@@ -93,6 +96,8 @@ export async function act(s,a,d){
   const closed=d.status==='closed';
   const row=closed?{}:normalizeJob({...j,description:d.description});
   if(!closed && !row.description)throw Error('Confirm the current job description.');
+  // Only export descriptions from the public feed.
+  if(!closed && j.description!==row.description)delete j.postingId;
   refresh(s,j,row,closed);
   (j.checks??=[]).push({at:j.verified_at,status:d.status,evidence:d.evidence.trim()});
   assign(s);

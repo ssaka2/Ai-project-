@@ -44,7 +44,11 @@ export async function fetchJobs(provider,board){
  const r=await fetch('/api/jobs?'+new URLSearchParams({provider,board}));
  if(!r.ok)throw Error('Feed unavailable');
  return (await r.json()).jobs.map(j=>{
-   if(j.closed!==true)return normalizeJob(j);
+   if(j.closed!==true){
+     const job=normalizeJob(j);
+     if(typeof j.postingId==='string')job.postingId=j.postingId;
+     return job;
+   }
    link(j.url);
    return {url:j.url,closed:true};
  })

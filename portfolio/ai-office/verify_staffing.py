@@ -1,4 +1,5 @@
 """Exercise the whole local placement flow using synthetic sample cases."""
+import json
 import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -50,7 +51,7 @@ def run(hosted=False):
             expect(case.locator('.badge')).to_have_text('placed')
             if hosted:
                 page.route('**/api/jobs?*', lambda route: route.fulfill(json={'jobs': [
-                    dict(company='Demo Corp', title='Engineer', location='Chicago, IL', country='US',
+                    dict(company='Demo Corp', title='Software Engineer', postingId='345', location='Chicago, IL', country='US',
                          url='https://example.org/demo/job1', description='C# developer')
                 ]}))
                 page.locator('[data-view=sources]').click()
@@ -65,6 +66,16 @@ def run(hosted=False):
                 page.reload()
                 page.locator('[data-view=jobs]').click()
                 expect(page.get_by_text('Demo Corp', exact=False)).to_have_count(1)
+                page.locator('#search').fill('Demo Corp')
+                page.get_by_text('Preview CareerDesk export').click()
+                preview = page.get_by_label('CareerDesk JSON').input_value()
+                assert json.loads(preview) == [dict(source='greenhouse/example', id='345',
+                    company='Demo Corp', title='Software Engineer', location='Chicago, IL', country='US',
+                    url='https://example.org/demo/job1', description='C# developer')]
+                with page.expect_download() as download:
+                    page.get_by_text('Download JSON').click()
+                assert download.value.path().read_text() == preview
+                page.locator('#close').click()
                 page.route('https://szalpqiidotcpkvzawuz.supabase.co/**', lambda route: route.fulfill(
                     headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-desk-key'},
                     json={'items': [], 'jobs': [], 'boards': [], 'candidates': [], 'revision': 1,
@@ -78,6 +89,11 @@ def run(hosted=False):
                 page.locator('#close').click()
                 page.get_by_role('button',name='Lock cloud').click()
                 expect(case.locator('.badge')).to_have_text('placed')
+            if not hosted:
+                page.locator('[data-view=jobs]').click()
+                page.get_by_text('Preview CareerDesk export').click()
+                expect(page.locator('#detail')).to_contain_text('0 of 2 visible jobs ready')
+                expect(page.get_by_text('Download JSON')).to_have_count(0)
             assert not errors, errors
             browser.close()
         finally:

@@ -13,6 +13,7 @@ sudo install -d -m 0755 /opt/ai-office
 sudo install -m 0644 office.py recruiting.py lever_source.py ai_staff.py application_learning.py staff_chat.py worker_store.py worker_registry.py worker_runtime.py app.js workflow.js workers.js index.html style.css verify_pilot.py verify_workers.py /opt/ai-office/
 sudo install -d -m 0755 /opt/ai-office/staffing
 sudo install -m 0644 staffing/__init__.py staffing/service.py staffing/intake.py staffing/pipeline.py staffing/sourcing.py staffing/index.html staffing/app.js staffing/style.css /opt/ai-office/staffing/
+sudo install -D -m 0644 staffing/web/public/export.mjs /opt/ai-office/staffing/web/public/export.mjs
 sudo install -m 0600 deploy/ai-office.env.example /etc/ai-office.env
 sudo install -m 0644 deploy/ai-office.service /etc/systemd/system/ai-office.service
 sudo systemctl daemon-reload

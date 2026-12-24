@@ -174,6 +174,9 @@ def fetch_jobs(provider: str, board: str) -> list[dict]:
                 job = dict(url=url, closed=True)
             else:
                 job = _convert(provider, board, row)
+                identifier = row.get('id')
+                if isinstance(identifier, str) or type(identifier) is int:
+                    job['postingId'] = str(identifier).strip()
             key = job_key(job)
             if job.get('closed') or key not in unique:
                 unique[key] = job

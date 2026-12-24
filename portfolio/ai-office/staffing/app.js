@@ -262,7 +262,14 @@ function render() {
     for (const b of boards) list.append(group("row spread",pair(b.board+" · "+b.provider,b.status),
       button("Remove",()=>{if(confirm("Stop scanning this board? Imported jobs will remain."))post("remove_board",{id:b.id});})));
   } else if (view==="jobs") {
-    for (const j of jobs) if (match(j.company,j.title,j.location,j.description)) {
+    const visible = jobs.filter(j=>match(j.company,j.title,j.location,j.description));
+    if (visible.length) list.append(button("Preview CareerDesk export",async ()=>{
+      try {
+        const {preview} = await import("./export.mjs");
+        preview(visible,verified,{show,el,button});
+      } catch { notify("Could not prepare the export. Refresh and try again."); }
+    }));
+    for (const j of visible) {
       list.append(group("row spread",pair(j.title,j.company+" · "+j.location+(j.remote?" · Remote":"")),
         el("small",listingLabel(j)),button("View job",()=>viewListing(j))));
     }

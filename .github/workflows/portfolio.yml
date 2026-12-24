@@ -311,6 +311,7 @@ jobs:
       - name: Validate AI Office browser scripts
         run: |
           node --check portfolio/ai-office/staffing/app.js
+          node --test portfolio/ai-office/staffing/export-test.mjs
           python -m unittest discover -s portfolio/ai-office/staffing -t portfolio/ai-office
           node --check portfolio/ai-office/app.js
           node --check portfolio/ai-office/workflow.js

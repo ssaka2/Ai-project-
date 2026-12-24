@@ -27,6 +27,10 @@ class DeploymentPackageTests(unittest.TestCase):
             for name in shlex.split(staffing[0])[4:-1]:
                 self.assertEqual(Path(name).parent, Path('staffing'))
                 shutil.copy2(root / name, Path(folder) / name)
+            module = Path('staffing/web/public/export.mjs')
+            self.assertIn(f'sudo install -D -m 0644 {module} /opt/ai-office/{module}', readme)
+            (Path(folder) / module.parent).mkdir(parents=True)
+            shutil.copy2(root / module, Path(folder) / module)
             code='''
 import json, threading
 from urllib.request import urlopen
@@ -48,7 +52,7 @@ try:
     assert any(c['key']=='cv_draft' for c in caps)
     with urlopen(base+'/staffing/api/state') as response:
         assert json.load(response)['candidates'] == []
-    for asset in ('', 'app.js', 'style.css'):
+    for asset in ('', 'app.js', 'style.css', 'export.mjs'):
         with urlopen(base+'/staffing/'+asset) as response:
             assert response.read()
     assert Path('verify_pilot.py').is_file()
