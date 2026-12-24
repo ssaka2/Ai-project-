@@ -23,7 +23,13 @@ public class ExportModel(ApplicationDbContext db) : PageModel
             .Select(x => new { x.Email, x.UserName, x.EmailConfirmed, x.PhoneNumber, x.PhoneNumberConfirmed })
             .SingleOrDefaultAsync(cancellationToken);
         if (account is null) return NotFound();
-        var jobs = await db.Jobs.AsNoTracking().Where(x => x.OwnerId == owner).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        // Keep the v1 job schema stable when the persistence model gains import metadata.
+        var jobs = await db.Jobs.AsNoTracking().Where(x => x.OwnerId == owner).OrderBy(x => x.Id)
+            .Select(x => new
+            {
+                x.Version, x.Id, x.OwnerId, x.Title, x.Company, x.Location, x.ApplicationUrl,
+                x.Description, x.Notes, x.Status, x.CreatedUtc, x.UpdatedUtc
+            }).ToListAsync(cancellationToken);
         var history = await db.StatusHistory.AsNoTracking()
             .Where(x => db.Jobs.Any(j => j.Id == x.JobApplicationId && j.OwnerId == owner))
             .OrderBy(x => x.ChangedUtc).ToListAsync(cancellationToken);

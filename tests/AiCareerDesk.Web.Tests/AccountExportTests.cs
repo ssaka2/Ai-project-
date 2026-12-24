@@ -87,7 +87,13 @@ public class AccountExportTests : IAsyncLifetime
 
         Assert.Equal(1, export.GetProperty("FormatVersion").GetInt32());
         Assert.Equal("alice@example.test", export.GetProperty("Account").GetProperty("Email").GetString());
-        Assert.Equal("Alice Developer", Assert.Single(export.GetProperty("Jobs").EnumerateArray()).GetProperty("Title").GetString());
+        var job = Assert.Single(export.GetProperty("Jobs").EnumerateArray());
+        Assert.Equal("Alice Developer", job.GetProperty("Title").GetString());
+        Assert.Equal(new[]
+        {
+            "ApplicationUrl", "Company", "CreatedUtc", "Description", "Id", "Location",
+            "Notes", "OwnerId", "Status", "Title", "UpdatedUtc", "Version"
+        }, job.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
         var history = Assert.Single(export.GetProperty("StatusHistory").EnumerateArray());
         Assert.Equal((int)ApplicationStatus.Applied, history.GetProperty("ToStatus").GetInt32());
         Assert.Equal("Alice Resume", Assert.Single(export.GetProperty("Resumes").EnumerateArray()).GetProperty("Name").GetString());

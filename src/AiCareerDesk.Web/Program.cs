@@ -35,6 +35,15 @@ if (!string.IsNullOrWhiteSpace(keyPath))
     protection.PersistKeysToFileSystem(new DirectoryInfo(keyPath));
 }
 builder.Services.AddScoped<JobService>();
+builder.Services.AddScoped<JobImporter>();
+builder.Services.AddHttpClient("JobFeed", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.MaxResponseContentBufferSize = JobImporter.MaxBytes;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false, UseCookies = false
+});
 builder.Services.AddScoped<ResumeService>();
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection("AI"));
 builder.Services.AddHttpClient<IResumeTailoringService, OpenAiResumeTailoringService>(client =>

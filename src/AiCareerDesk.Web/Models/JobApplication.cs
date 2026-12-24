@@ -6,6 +6,10 @@ public enum ApplicationStatus { Saved, Applied, Interviewing, Offer, Rejected, W
 
 public class JobApplication
 {
+    [MaxLength(64)] public string? ImportKey { get; set; }
+    [MaxLength(64)] public string? ImportUrlKey { get; set; }
+    [MaxLength(80)] public string? ImportSource { get; set; }
+    [MaxLength(2000)] public string? ImportUrl { get; set; }
     [ConcurrencyCheck] public Guid Version { get; set; } = Guid.NewGuid();
     public Guid Id { get; set; } = Guid.NewGuid();
     [Required, MaxLength(450)] public string OwnerId { get; set; } = "";
