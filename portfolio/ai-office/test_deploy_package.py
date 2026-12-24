@@ -20,6 +20,13 @@ class DeploymentPackageTests(unittest.TestCase):
             for name in files:
                 self.assertEqual(Path(name).name,name,'Runtime files must be flat source files')
                 shutil.copy2(root/name,Path(folder)/name)
+            staffing = [line for line in readme.splitlines()
+                        if line.startswith('sudo install -m 0644 ') and line.endswith(' /opt/ai-office/staffing/')]
+            self.assertEqual(len(staffing), 1)
+            (Path(folder) / 'staffing').mkdir()
+            for name in shlex.split(staffing[0])[4:-1]:
+                self.assertEqual(Path(name).parent, Path('staffing'))
+                shutil.copy2(root / name, Path(folder) / name)
             code='''
 import json, threading
 from urllib.request import urlopen
@@ -39,6 +46,11 @@ try:
     with urlopen(base+'/api/capabilities') as response:
         caps=json.load(response)['capabilities']
     assert any(c['key']=='cv_draft' for c in caps)
+    with urlopen(base+'/staffing/api/state') as response:
+        assert json.load(response)['candidates'] == []
+    for asset in ('', 'app.js', 'style.css'):
+        with urlopen(base+'/staffing/'+asset) as response:
+            assert response.read()
     assert Path('verify_pilot.py').is_file()
     assert Path('verify_workers.py').is_file()
 finally:

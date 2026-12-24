@@ -8,6 +8,7 @@ import re
 import unicodedata
 import recruiting
 import staff_chat
+from staffing.service import Desk
 import ai_staff
 import worker_store
 import worker_registry
@@ -469,6 +470,7 @@ class OfficeHTTPServer(ThreadingHTTPServer):
 
 def make_server(path, port=4521):
     office = Office(path)
+    desk = Desk(office)
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -496,6 +498,8 @@ def make_server(path, port=4521):
             if not self.valid_host():
                 return self.send(403, {'error': 'Local host required'})
             route = urlsplit(self.path).path
+            if route == '/staffing/api/state':
+                return self.send(200, {**desk.snapshot(), 'token': token})
             if route == '/api/capabilities':
                 return self.send(200, {'capabilities': worker_registry.capabilities(office)})
             if route in ('/api/worker-runs','/api/worker-status'):
@@ -517,6 +521,9 @@ def make_server(path, port=4521):
                       '/workers.js': ('workers.js', 'text/javascript; charset=utf-8'),
                       '/workflow.js': ('workflow.js', 'text/javascript; charset=utf-8'),
                       '/style.css': ('style.css', 'text/css; charset=utf-8')}
+            for filename, kind in [('index.html','text/html'), ('app.js','text/javascript'), ('style.css','text/css')]:
+                key = '/staffing/' + ('' if filename == 'index.html' else filename)
+                assets[key] = ('staffing/' + filename, kind + '; charset=utf-8')
             if route not in assets:
                 return self.send(404, {'error': 'Not found'})
             name, mime = assets[route]
@@ -538,6 +545,8 @@ def make_server(path, port=4521):
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data,dict):
                     raise ValueError('JSON object required')
+                if self.path.startswith('/staffing/api/'):
+                    return self.send(200, {'message': desk.act(self.path.removeprefix('/staffing/api/'), data)})
                 if self.path == '/api/automation-settings':
                     return self.send(200,worker_store.set_settings(office,data.get('candidate'),data.get('enabled'),data.get('revision'),data.get('portfolio')))
                 if self.path in ('/api/worker-retry','/api/worker-cancel'):
@@ -564,7 +573,9 @@ def make_server(path, port=4521):
             except sqlite3.Error:
                 self.send(503, {'error': 'Storage unavailable; retry shortly'})
 
-    return OfficeHTTPServer(('127.0.0.1', port), Handler)
+    server = OfficeHTTPServer(('127.0.0.1', port), Handler)
+    server.desk = desk
+    return server
 
 
 if __name__ == '__main__':
@@ -579,7 +590,9 @@ if __name__ == '__main__':
     watcher.start()
     dispatcher = threading.Thread(name="document-dispatcher", target=worker_runtime.serve, args=(Office(args.db), stop), daemon=True)
     dispatcher.start()
-    server.background_workers = (watcher, dispatcher)
+    staffing_scan = threading.Thread(name='staffing-scan', target=server.desk.worker, args=(stop,), daemon=True)
+    staffing_scan.start()
+    server.background_workers = (watcher, dispatcher, staffing_scan)
     print(f'AI Office: http://127.0.0.1:{server.server_port}', flush=True)
     if args.open:
         threading.Thread(target=webbrowser.open, args=(f'http://127.0.0.1:{server.server_port}',), daemon=True).start()
@@ -592,3 +605,4 @@ if __name__ == '__main__':
         server.server_close()
         watcher.join(timeout=1)
         dispatcher.join(timeout=2)
+        staffing_scan.join(timeout=1)

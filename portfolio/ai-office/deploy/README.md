@@ -11,6 +11,8 @@ Requires systemd, `/usr/bin/python3` version 3.11+, and an existing SSH account.
 sudo useradd --system --user-group --home-dir /var/lib/ai-office --shell /usr/sbin/nologin ai-office
 sudo install -d -m 0755 /opt/ai-office
 sudo install -m 0644 office.py recruiting.py lever_source.py ai_staff.py application_learning.py staff_chat.py worker_store.py worker_registry.py worker_runtime.py app.js workflow.js workers.js index.html style.css verify_pilot.py verify_workers.py /opt/ai-office/
+sudo install -d -m 0755 /opt/ai-office/staffing
+sudo install -m 0644 staffing/__init__.py staffing/service.py staffing/intake.py staffing/pipeline.py staffing/sourcing.py staffing/index.html staffing/app.js staffing/style.css /opt/ai-office/staffing/
 sudo install -m 0600 deploy/ai-office.env.example /etc/ai-office.env
 sudo install -m 0644 deploy/ai-office.service /etc/systemd/system/ai-office.service
 sudo systemctl daemon-reload
@@ -25,8 +27,8 @@ The service user owns the private database directory created by systemd. Code re
 Do not rerun the fresh-install user/configuration steps over an existing service.
 Stop the service and create a private SQLite backup before replacing runtime files.
 Preserve the existing database path and /etc/ai-office.env; do not replace that
-file with the example. Copy every runtime file from the installation command
-above, including all three worker modules and workers.js, from the same pinned
+file with the example. Copy every runtime file from both installation commands
+above, including staffing, all three worker modules and workers.js, from the same pinned
 repository commit. Restart the service, check its journal, and verify that the
 existing candidate/task records remain. Automatic document work remains disabled
 until explicitly enabled for a candidate.

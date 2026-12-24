@@ -1,5 +1,7 @@
 # AI Office
 
+[US staffing desk](staffing/README.md) · Open **Staffing desk** from the local workspace to manage candidate consent, employer boards, application packets, interview follow-ups and confirmed starts.
+
 An original local workspace for planning and reviewing agent-assisted work. Built for this portfolio; no Agents Office source, assets, or branding were copied.
 
 ## Run

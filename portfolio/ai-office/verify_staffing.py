@@ -1,0 +1,91 @@
+"""Exercise the whole local placement flow using synthetic sample cases."""
+import os
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import tempfile
+import threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+from office import make_server
+
+
+def run(hosted=False):
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        if hosted:
+            directory = Path(__file__).parent / 'staffing/web/public'
+            server = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=str(directory)))
+        else:
+            server = make_server(Path(tmp) / 'test.sqlite3', 0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            browser = pw.chromium.launch(executable_path=os.getenv('OFFICE_TEST_CHROMIUM'))
+            page = browser.new_page(viewport={'width':390,'height':844})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            url = f'http://127.0.0.1:{server.server_port}'
+            page.goto(url + ('/' if hosted else '/staffing/'))
+            page.locator('#demo').click()
+            expect(page.locator('.case')).to_have_count(2)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.locator('.case').filter(has_text='Prairie Software').click()
+            expect(page.locator('option[value=approved]').and_(page.locator('#advance option'))).to_have_count(0)
+            page.locator('#close').click()
+            page.set_viewport_size({'width':1300,'height':850})
+            case = page.locator('.case').filter(has_text='Lakefront Labs')
+            for stage, proof in [('approved',''),('applied','Demo receipt'),('interview',''),
+                                 ('offer','Demo offer'),('accepted','Demo acceptance'),
+                                 ('placed','Started work on 2025-04-01')]:
+                case.click()
+                if hosted and stage == 'applied':
+                    expect(page.get_by_role('button', name='Copy résumé')).to_be_visible()
+                    expect(page.locator('a[href^="mailto:"]')).to_have_count(0)
+                if stage == 'applied':
+                    expect(page.locator('#detail a')).to_have_attribute('href','https://example.org/demo/yes')
+                page.locator('#advance select').select_option(stage)
+                page.locator('#advance [name=evidence]').fill(proof)
+                page.locator('#advance button').click()
+                expect(case.locator('.badge')).to_have_text(stage)
+            page.reload()
+            expect(case.locator('.badge')).to_have_text('placed')
+            if hosted:
+                page.route('**/api/jobs?*', lambda route: route.fulfill(json={'jobs': [
+                    dict(company='Demo Corp', title='Engineer', location='Chicago, IL', country='US',
+                         url='https://example.org/demo/job1', description='C# developer')
+                ]}))
+                page.locator('[data-view=sources]').click()
+                page.get_by_text('+ Add board').click()
+                page.locator('[name=board]').fill('example')
+                page.get_by_text('Connect', exact=True).click()
+                expect(page.get_by_text('Ready to sync')).to_be_visible()
+                page.get_by_role('button', name='Sync now', exact=True).click()
+                expect(page.get_by_text('1 new jobs · 0 unavailable boards')).to_be_visible()
+                page.get_by_role('button', name='Sync now', exact=True).click()
+                expect(page.get_by_text('0 new jobs · 0 unavailable boards')).to_be_visible()
+                page.reload()
+                page.locator('[data-view=jobs]').click()
+                expect(page.get_by_text('Demo Corp', exact=False)).to_have_count(1)
+                page.route('https://szalpqiidotcpkvzawuz.supabase.co/**', lambda route: route.fulfill(
+                    headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-desk-key'},
+                    json={'items': [], 'jobs': [], 'boards': [], 'candidates': [], 'revision': 1,
+                          'cloud':True, 'health':'Test scan passed'}))
+                page.get_by_role('button', name='Cloud desk').click()
+                page.locator('input[name=key]').fill('mock-operator')
+                page.get_by_role('button',name='Unlock cloud').click()
+                expect(page.locator('#mode')).to_contain_text('Test scan passed')
+                page.get_by_role('button',name='Verify mailbox').click()
+                expect(page.locator('input[name=code]')).to_have_attribute('type','password')
+                page.locator('#close').click()
+                page.get_by_role('button',name='Lock cloud').click()
+                expect(case.locator('.badge')).to_have_text('placed')
+            assert not errors, errors
+            browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
+if __name__ == '__main__':
+    run()
+    run(hosted=True)
