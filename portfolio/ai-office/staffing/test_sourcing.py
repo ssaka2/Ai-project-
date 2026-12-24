@@ -22,6 +22,21 @@ class SourcingTests(unittest.TestCase):
                 'https://api.lever.co/' if provider == 'lever' else 'https://boards-api.greenhouse.io/'))
             return result
 
+    def test_export_preserves_board_ids(self):
+        from staffing.service import add_jobs
+        row = dict(title='Developer', location={'name':'Chicago, IL'},
+                   absolute_url=self.job['url'], content='C#')
+        board = dict(provider='greenhouse', board='Acme')
+        state = dict(jobs=[], items=[], candidates=[])
+        add_jobs(state, self.fetch('greenhouse', {'jobs':[row]}), board)
+        job, = state['jobs']
+        original = job['id']
+        add_jobs(state, self.fetch('greenhouse', {'jobs':[dict(row, id=123)]}), board)
+        self.assertEqual((job['id'], job['postingId'], job['source']), (original, '123', 'greenhouse/acme'))
+        lever = dict(text='Developer', categories={'location':'Remote'}, country='US',
+                     hostedUrl='https://jobs.lever.co/acme/AbC', id='AbC')
+        self.assertEqual(self.fetch('lever', [lever])[0]['postingId'], 'AbC')
+
     def test_greenhouse(self):
         item = dict(title='Engineer', location={'name': 'Chicago, IL'},
                     absolute_url=self.job['url'], content='&lt;p&gt;C# &amp; SQL&lt;/p&gt;')

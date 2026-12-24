@@ -128,6 +128,9 @@ def add_jobs(state, jobs, board=None):
             job['source'] = origin
             if closed or row.get('description'):
                 missing.discard(job['id'])
+                # Keep external identity out of application matching and change detection.
+                if not closed:
+                    job['postingId'] = row.pop('postingId', '')
                 refresh_listing(state, job, row, closed)
     for job in state['jobs']:
         if job['id'] in missing and job.get('listing') != 'closed':
@@ -195,6 +198,8 @@ def change(state, action, data):
         row = {} if closed else sourcing.normalize_job(dict(job, description=data.get('description')))
         if not closed and not row['description']:
             raise ValueError('Confirm the current job description.')
+        if not closed and job.get('description') != row['description']:
+            job.pop('postingId', None)
         refresh_listing(state, job, row, closed)
         job.setdefault('checks', []).append(dict(at=job['verified_at'], status=data['status'], evidence=proof.strip()))
         match(state)

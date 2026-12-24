@@ -524,6 +524,7 @@ def make_server(path, port=4521):
             for filename, kind in [('index.html','text/html'), ('app.js','text/javascript'), ('style.css','text/css')]:
                 key = '/staffing/' + ('' if filename == 'index.html' else filename)
                 assets[key] = ('staffing/' + filename, kind + '; charset=utf-8')
+            assets['/staffing/export.mjs'] = ('staffing/web/public/export.mjs', 'text/javascript; charset=utf-8')
             if route not in assets:
                 return self.send(404, {'error': 'Not found'})
             name, mime = assets[route]

@@ -101,6 +101,9 @@ export async function fetchJobs(provider,board) {
       const closed=row.closed===true || row.status==='closed';
       const url=provider==='greenhouse'?row.absolute_url:row.hostedUrl||row.applyUrl;
       const job=closed?{url,closed:true}:convert(provider,board,row), key=jobKey(job);
+      if (!closed && (typeof row.id === 'string' || Number.isSafeInteger(row.id))) {
+        job.postingId = String(row.id).trim();
+      }
       if (closed || !jobs.has(key)) jobs.set(key,job);
     } catch { continue; }
     if (jobs.size>=100) break;
