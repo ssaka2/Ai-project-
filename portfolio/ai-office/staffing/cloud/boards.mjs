@@ -63,47 +63,91 @@ function convert(provider,board,row) {
     location:row.categories?.location,country:row.country,description:details.join(' '),
     remote:['remote','hybrid','on-site'].includes(row.workplaceType)?row.workplaceType==='remote':undefined});
 }
-async function readFeed(url) {
+// One deadline per board, including pagination and at most one transient retry.
+// Keep headroom for scoring and storage within the 40-second scanner request.
+const PAGE = 50, MAX_ROWS = 250, MAX_JOBS = 100;
+class FeedError extends Error {
+  constructor(message, retry = false) {
+    super(message);
+    this.retry = retry;
+  }
+}
+export function feedStatus(error) {
+  return error instanceof FeedError ? error.message : 'Unexpected board error';
+}
+async function requestPage(url, timeout) {
   const controller = new AbortController();
-  const timer=setTimeout(()=>controller.abort(),10000);
-  const max=8*1024*1024;
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const res=await fetch(url,{redirect:'error',signal:controller.signal});
-    if (!res.ok || res.redirected || !res.body) throw new Error('Could not read the job board. Check its slug.');
-    const reader=res.body.getReader(), decoder=new TextDecoder();
-    let bytes=0, data='';
-    for (;;) {
-      const {done,value}=await reader.read();
-      if (done) break;
-      bytes+=value.byteLength;
-      if (bytes>max) {
-        await reader.cancel();
-        throw new Error('Feed exceeded 8 MiB. Use manual import.');
-      }
-      data+=decoder.decode(value,{stream:true});
+    const res = await fetch(url, {redirect:'error', signal:controller.signal});
+    if (!res.ok || res.redirected || !res.body) {
+      await res.body?.cancel().catch(() => {});
+      throw new FeedError('HTTP ' + res.status, [408,500,502,503,504].includes(res.status));
     }
-    return JSON.parse(data+decoder.decode());
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    let bytes = 0, data = '';
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 8*1024*1024) {
+        await reader.cancel().catch(() => {});
+        throw new FeedError('Page exceeded 8 MiB');
+      }
+      data += decoder.decode(value, {stream:true});
+    }
+    try { return JSON.parse(data + decoder.decode()); }
+    catch { throw new FeedError('Invalid JSON'); }
+  } catch (err) {
+    if (err instanceof FeedError) throw err;
+    throw new FeedError(controller.signal.aborted ? 'Request timed out' : 'Network error', true);
   } finally { clearTimeout(timer); }
 }
 export async function fetchJobs(provider,board) {
-  if (!['greenhouse','lever'].includes(provider)) throw new Error('Choose greenhouse or lever.');
+  if (!['greenhouse','lever'].includes(provider)) throw new FeedError('Unknown provider');
   if (typeof board!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(board))
-    throw new Error('Enter only the employer board slug.');
-  const payload=await readFeed(provider==='greenhouse'
-    ?'https://boards-api.greenhouse.io/v1/boards/'+board+'/jobs?content=true'
-    :'https://api.lever.co/v0/postings/'+board+'?mode=json&limit=250');
-  const rows=provider==='greenhouse'?payload?.jobs:payload;
-  if (!Array.isArray(rows)) throw new Error('Unexpected job board response.');
-  const jobs=new Map();
-  for (const row of rows.slice(0,1000)) {
-    if (!row || typeof row!=='object') continue;
+    throw new FeedError('Invalid board slug');
+  const deadline = Date.now() + 24000;
+  let retried = false;
+  const jobs = new Map(), pages = new Set();
+  for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
+    const url = provider==='greenhouse'
+      ? 'https://boards-api.greenhouse.io/v1/boards/'+board+'/jobs?content=true'
+      : 'https://api.lever.co/v0/postings/'+board+'?mode=json&limit='+PAGE+'&skip='+offset;
+    let payload;
     try {
-      const closed=row.closed===true || row.status==='closed';
-      const url=provider==='greenhouse'?row.absolute_url:row.hostedUrl||row.applyUrl;
-      const job=closed?{url,closed:true}:convert(provider,board,row), key=jobKey(job);
-      if (closed || !jobs.has(key)) jobs.set(key,job);
-    } catch { continue; }
-    if (jobs.size>=100) break;
+      for (;;) {
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw new FeedError('Board deadline exceeded');
+        try { payload = await requestPage(url, Math.min(12000, remaining)); break; }
+        catch (err) {
+          if (retried || !(err instanceof FeedError) || !err.retry || deadline - Date.now() < 1500) throw err;
+          retried = true;
+          await new Promise(resolve => setTimeout(resolve, 400));
+        }
+      }
+      const rows = provider==='greenhouse' ? payload?.jobs : payload;
+      if (!Array.isArray(rows)) throw new FeedError('Unexpected job board response');
+      if (provider==='lever' && rows.length >= PAGE) {
+        const signature = JSON.stringify(rows.map(r => r?.id || r?.hostedUrl || r?.applyUrl));
+        if (pages.has(signature)) throw new FeedError('Repeated Lever page');
+        pages.add(signature);
+      }
+      for (const row of rows.slice(0,provider==='greenhouse'?1000:PAGE)) {
+        if (!row || typeof row!=='object') continue;
+        try {
+          const closed=row.closed===true || row.status==='closed';
+          const url=provider==='greenhouse'?row.absolute_url:row.hostedUrl||row.applyUrl;
+          const job=closed?{url,closed:true}:convert(provider,board,row), key=jobKey(job);
+          if (closed || !jobs.has(key)) jobs.set(key,job);
+        } catch { continue; }
+        if (jobs.size>=MAX_JOBS) break;
+      }
+      if (provider==='greenhouse' || jobs.size>=MAX_JOBS || rows.length<PAGE) break;
+    } catch (err) {
+      // Never publish a partially fetched board as a successful scan.
+      throw new FeedError(feedStatus(err)+' (page '+(offset/PAGE+1)+')');
+    }
   }
   return [...jobs.values()];
 }

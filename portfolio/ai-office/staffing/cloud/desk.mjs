@@ -1,6 +1,6 @@
 import {prepare,profile} from './intake.mjs'
 import {transition,nextTask,verified} from './flow.mjs'
-import {fetchJobs,jobKey,normalizeJob} from './boards.mjs'
+import {feedStatus,fetchJobs,jobKey,normalizeJob} from './boards.mjs'
 const uid=()=>crypto.randomUUID();
 const clock=()=>new Date().toISOString();
 const find=(rows,id)=>{let x=rows.find(v=>v.id===id);if(!x)throw Error("Record changed. Refresh the dashboard.");return x}
@@ -106,16 +106,18 @@ export async function act(s,a,d){
  }else if(a==='sync'){
   let count=0,failed=0;
   const known=new Map(s.jobs.map(j=>[jobKey(j),j]));
-  for(const b of s.boards){
-   let jobs=[];
-   try{
-    jobs=await fetchJobs(b.provider,b.board);
-    b.status=jobs.length+' US roles · '+clock().slice(0,16)+' UTC';
-   }catch{
+  const results=await Promise.allSettled(s.boards.map(b=>fetchJobs(b.provider,b.board)));
+  for(const [index,b] of s.boards.entries()){
+   const result=results[index];
+   if(result.status==='rejected'){
     failed++;
-    b.status='Feed unavailable. Check board slug or add jobs manually.';
+    b.status='Feed unavailable: '+feedStatus(result.reason);
+    reconcile(s,b,[],known);
+    continue;
    }
+   const jobs=result.value;
    count+=reconcile(s,b,jobs,known);
+   b.status=jobs.length+' US roles · '+clock().slice(0,16)+' UTC';
   }
   assign(s);msg=count+' new jobs · '+failed+' unavailable boards'
  }else{

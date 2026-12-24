@@ -73,6 +73,12 @@ Deno.serve(async req=>{
    return reply({...s,cloud:true,activated:row.mail_activated,mailSender:row.mail_sender,mailReady:!!row.mail_verified_at && Date.now()-Date.parse(row.mail_verified_at)<14400000,health:row.health,last_scan:row.last_scan})
   }
   if(!worker&&revision!==row.revision)return reply({error:'Refresh before saving. The cloud copy changed.'},409)
+  if(action==='checkBoards'){
+   // Operator-only dry run. Use configured sources, no candidate or persisted changes.
+   const preview={boards:structuredClone(s.boards),jobs:[],items:[],candidates:[],revision:row.revision}
+   await act(preview,'sync',{})
+   return reply({revision:row.revision,boards:preview.boards.map(({provider,board,status}:any)=>({provider,board,status}))})
+  }
   let message=''; const patch:any={}
   if(action==='scan'){
    message=await act(s,'sync',{})
