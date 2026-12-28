@@ -335,7 +335,7 @@ jobs:
           ref: e50fc5410d2033098cc94b3aebde2c38b1fda50b
           path: careerdesk-import
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Import Chromium download with CareerDesk and verify account isolation
