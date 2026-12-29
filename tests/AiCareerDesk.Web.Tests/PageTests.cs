@@ -21,6 +21,29 @@ public class PageTests
                 }));
         });
 
+    [Fact]
+    public async Task DatabaseOutageKeepsLivenessAvailableAndFailsReadinessPrivately()
+    {
+        await using var factory = Factory().WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] =
+                        "Server=tcp:127.0.0.1,1;Database=OfflineTest;Connect Timeout=1;Pooling=false"
+                })));
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false
+        });
+        using var ready = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+        Assert.True(ready.Headers.CacheControl?.NoStore);
+        var body = await ready.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("OfflineTest", body);
+        Assert.DoesNotContain("SqlException", body);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+    }
+
     [Theory]
     [InlineData("/")]
     [InlineData("/Identity/Account/Register")]

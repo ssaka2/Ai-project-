@@ -107,6 +107,9 @@ public class SqlServerWorkflowTests
             }
             using var alice = Client(factory);
             using var bob = Client(factory);
+            using var ready = await alice.GetAsync("/health/ready");
+            Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+            Assert.True(ready.Headers.CacheControl?.NoStore);
             await Register(alice, aliceEmail);
             await Register(bob, bobEmail);
             Assert.Equal(HttpStatusCode.OK, (await alice.GetAsync("/Jobs")).StatusCode);
