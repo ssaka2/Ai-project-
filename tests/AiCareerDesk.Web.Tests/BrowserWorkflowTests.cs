@@ -127,17 +127,6 @@ public class BrowserWorkflowTests
             await staleTab.CloseAsync();
             await page.BringToFrontAsync();
 
-            page.Response += (_, response) =>
-            {
-                if (response.Url.Contains("handler=Download", StringComparison.Ordinal))
-                    System.Console.WriteLine($"Draft download HTTP {response.Status} on {browserName}");
-            };
-            var download = await page.RunAndWaitForDownloadAsync(() =>
-                page.GetByRole(AriaRole.Link, new() { Name = "Download saved draft (.txt)" }).ClickAsync());
-            await using (var stream = await download.CreateReadStreamAsync())
-            using (var reader = new StreamReader(stream!))
-                Assert.Equal("Saved browser draft", await reader.ReadToEndAsync());
-
             await page.GetByRole(AriaRole.Link, new() { Name = "AI suggestions", Exact = true }).ClickAsync();
             await Expect(page.GetByText("AI tailoring is not enabled", new() { Exact = false })).ToBeVisibleAsync();
             await page.GetByText("Source documents sent for generation", new() { Exact = true }).ClickAsync();
@@ -178,7 +167,19 @@ public class BrowserWorkflowTests
             await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true })).ToBeVisibleAsync();
             await page.GotoAsync(draftUrl);
             await Expect(page.GetByLabel("Draft text")).ToHaveValueAsync("Saved browser draft");
-            // Finish pointer-driven account workflows before opening the browser download UI.
+            // Finish account recovery before either download. Firefox has completed the
+            // reset click without submitting the form after opening the download UI.
+            page.Response += (_, response) =>
+            {
+                if (response.Url.Contains("handler=Download", StringComparison.Ordinal))
+                    System.Console.WriteLine($"Draft download HTTP {response.Status} on {browserName}");
+            };
+            var download = await page.RunAndWaitForDownloadAsync(() =>
+                page.GetByRole(AriaRole.Link, new() { Name = "Download saved draft (.txt)" }).ClickAsync());
+            await using (var stream = await download.CreateReadStreamAsync())
+            using (var reader = new StreamReader(stream!))
+                Assert.Equal("Saved browser draft", await reader.ReadToEndAsync());
+
             await page.GetByRole(AriaRole.Link, new() { Name = "Export my data", Exact = true }).ClickAsync();
             var export = await page.RunAndWaitForDownloadAsync(() =>
                 page.GetByRole(AriaRole.Link, new() { Name = "Download my data (.json)" }).ClickAsync());
