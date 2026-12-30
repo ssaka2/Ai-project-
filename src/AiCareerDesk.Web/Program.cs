@@ -14,7 +14,8 @@ builder.Services.AddDbContext<ApplicationDbContext>((services, options) =>
     var connectionString = services.GetRequiredService<IConfiguration>()
         .GetConnectionString("DefaultConnection")
         ?? throw new InvalidOperationException("Set ConnectionStrings:DefaultConnection with user secrets or environment variables.");
-    options.UseSqlServer(connectionString);
+    options.UseSqlServer(connectionString)
+        .AddInterceptors(new AzureSqlOpenInterceptor(services.GetRequiredService<ILogger<AzureSqlOpenInterceptor>>()));
 });
 builder.Services.AddDefaultIdentity<IdentityUser>(options =>
 {
@@ -97,15 +98,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
-app.MapGet("/health/ready", async (ApplicationDbContext db, CancellationToken token) =>
-{
-    try
-    {
-        return await db.Database.CanConnectAsync(token) && !(await db.Database.GetPendingMigrationsAsync(token)).Any()
-            ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503);
-    }
-    catch { return Results.StatusCode(503); }
-});
+app.MapGet("/health/ready", DatabaseReadiness.CheckAsync);
 
 app.Run();
 
