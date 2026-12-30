@@ -54,6 +54,10 @@ Open an approved case and use the copy controls to fill the official employer po
 
 The deployment uses AgentMail. The legacy Gmail task is paused. The operator must activate the dedicated mailbox before any approved employer deliveries. In Cloud desk choose Verify mailbox, confirm receipt of the self-test and enter the provider code. Never enter a mailbox API key in that field. Incoming previews appear in Mailbox. Use the provider console for full conversation management.
 
+Before claiming a delivery, the worker checks up to 10 pages of 100 messages each. It follows page tokens even on empty pages. A follow-up also requires a complete thread with only the original sent message. Mailbox reads share a 20-second budget. Inbox previews and idle polls still read only the first page.
+
+If a read fails or times out, the next poll can check again without having claimed or sent the message. A repeated token, a page limit reached with more history pending, or an incomplete thread puts the case on hold for review. Check the sent folder and conversation before retrying. This change does not requeue existing holds.
+
 Provision a free AgentMail inbox for a verified owner. Store its API key in Vault as staffing_agentmail with the inbox ID as the secret description. Apply agentmail.sql after sender.sql and deploy the Edge Function with transport.mjs and outreach.mjs before applying mail_schedule.sql. Keep the provider secret server-side. The mail job checks every 15 minutes. Only explicitly queued and approved email applications are eligible. The live desk requires active candidate consent, employer application instructions, address confirmation, and a matching packet. It does not submit portal forms. The worker holds uncertain sends, requires a matching original message before one follow-up, and suppresses follow-ups when the conversation changes. Review any exceptions and respect employer requests. The five-weekday timer excludes weekends only. Test the dispatch decisions offline with node staffing/cloud/mail-test.mjs from portfolio/ai-office.
 
 ### Listing revalidation
