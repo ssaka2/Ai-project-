@@ -1,4 +1,5 @@
 import {drafts} from './outreach.mjs'
+import {review} from './eligibility.mjs'
 import {act} from './desk.mjs'
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open("staffing-pilot",1);
@@ -247,6 +248,7 @@ function fitPanel(x) {
 }
 function openCase(x,c,j) {
   const id = x.id;
+  if (['prepared','approved','applied'].includes(x.stage)) Object.assign(x,review(x,c,j));
   const problems = [...x.blockers,...x.questions];
   if (!j.demo && !verified(j)) problems.push("Applications paused. Verify the opening with the employer.");
   show(j.title,el("p",j.company+" · "+j.location),group("spread",el("strong",c.name),button("Edit candidate",()=>candidate(c))),
@@ -281,10 +283,25 @@ function openCase(x,c,j) {
   if (state.ai) detail.append(button("Prepare AI brief",()=>post("brief",{id})));
   if (!c.consent) detail.append(el("p","Candidate consent is required before approval or submission.","alert"));
   for (const p of problems) detail.append(el("p",p,"alert"));
-  if (x.questions.length && !x.blockers.length && x.stage==="prepared") {
-    const verify = form([["note","Record verified answers to all questions","textarea"]],{},"Confirm answers",data=>post("verify",{id,...data}));
-    verify.elements.note.required = true;
-    detail.append(verify);
+  if (c.consent && !x.blockers.length && ['prepared','approved'].includes(x.stage) && x.requirements.length) {
+    detail.append(el("h3","Eligibility review · "+x.questions.length+" unresolved"),
+      el("small",(state.cloud ? "Cloud verification times use the server clock. " : "Local times use this device clock and stay in this browser. ")+ "Editing an approved case resets approval and stops queued mail."));
+    for (const question of x.requirements) {
+      const answer = x.answers?.find(a=>a.question===question);
+      const box = el("details");
+      box.append(el("summary",(answer?.status || "unanswered")+" · "+question));
+      if (answer) box.append(el("p",[answer.response,answer.evidence,answer.source,answer.at].join(" · ")));
+      const fields = [
+        ["status","Answer",[["","Select answer"],["confirmed","Confirmed"],["denied","Denied"],["uncertain","Uncertain"]]],
+        ["source","Source","text","Employer email or posting reference"],
+        ["evidence","Evidence for this question","textarea"]
+      ];
+      if (answer?.status==="conflict") fields.push(["resolve","Resolve conflicting answers with new evidence","checkbox"]);
+      const verify = form(fields,{},"Save answer",data=>post("verify",{id,question,...data}));
+      verify.elements.evidence.required = true;
+      box.append(verify);
+      detail.append(box);
+    }
   }
   if (x.stage==="approved" && !x.mailTo && c.consent && !problems.length && /^https:\/\//i.test(j.url)) {
     const link = el("a","Open employer application ↗","link");

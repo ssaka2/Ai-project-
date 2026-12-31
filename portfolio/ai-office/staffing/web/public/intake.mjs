@@ -92,7 +92,8 @@ export function prepare(candidate, job) {
   }
   const { authorization, future_sponsorship: future } = candidate;
   if (authorization === 'opt_pending') {
-    questions.push('Verify that the employer accepts pending OPT and the conditional start date.');
+    questions.push('Verify that the employer accepts pending OPT.');
+    questions.push('Confirm the employer accepts this start condition — ' + text(candidate.availability));
     if (future === true) questions.push('Verify future H-1B sponsorship for this opening, including new petitions.');
   } else if (!['authorized', 'needs_sponsorship'].includes(authorization)) {
     questions.push('Confirm current US work authorization with the candidate.');
@@ -100,7 +101,7 @@ export function prepare(candidate, job) {
   if (typeof future !== 'boolean') questions.push('Confirm whether future sponsorship is required.');
   if (authorization === 'needs_sponsorship' || future === true) {
     if (job.sponsorship === 'no') blockers.push('The posting excludes sponsorship requested by the candidate.');
-    else if (job.sponsorship !== 'yes') questions.push('Confirm employer sponsorship availability for this role.');
+    else if (authorization !== 'opt_pending' && job.sponsorship !== 'yes') questions.push('Confirm employer sponsorship availability for this role.');
   }
 
   const evidence = skills.filter(skill => mentions(skill, title + '\n' + description));
@@ -133,5 +134,5 @@ export function prepare(candidate, job) {
   letter.push('I would welcome the opportunity to discuss how my experience could contribute to your team. Thank you for your consideration.',
     ('Sincerely,\n' + name).trim());
   return { resume: sections.filter(Boolean).join('\n\n'), cover_letter: letter.join('\n\n'),
-    questions, evidence, score, blockers };
+    requirements:[...questions], answers:[], questions, evidence, score, blockers };
 }

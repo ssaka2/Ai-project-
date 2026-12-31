@@ -80,14 +80,18 @@ def run(hosted=False):
                 page.locator('#close').click()
                 # A pending role has greater literal overlap, but ranks below a stronger scored role.
                 cloud = dict(boards=[], revision=1, cloud=True, health='Test scan passed',
-                             candidates=[dict(id='c', name='Sample', target_role='Developer', consent=True)],
+                             candidates=[dict(id='c', name='Sample', target_role='Developer', consent=True,
+                                              email='sample@example.org', skills=['C#'], locations=['Chicago'],
+                                              experience='Built C# applications', authorization='opt_pending',
+                                              availability='After graduation and OPT approval', future_sponsorship=True)],
                              jobs=[], items=[])
                 for number, company in enumerate(['Pending Systems', 'Lakefront API']):
                     cloud['jobs'].append(dict(id=number, title='Developer', location='Chicago', company=company,
+                                              country='US', url=f'https://example.org/jobs/{number}',
                                               description='Requires C# and SQL Server.', listing='unverified'))
                     cloud['items'].append(dict(id=str(number), job_id=number, candidate_id='c',
                                                stage='prepared', score=50 if number else 75, evidence=['C#'],
-                                               history=[], questions=['Verify pending OPT.'], blockers=[],
+                                               history=[], questions=[], blockers=[],
                                                task=dict(agent='Intake', action='Verify details.')))
                 cloud['items'][0]['fitPending'] = True
                 cloud['items'][1].update(semantic=80, fit=dict(score=92, coverage=100, years='4+ years',
@@ -153,7 +157,8 @@ def run(hosted=False):
                 first.click()
                 expect(page.locator('.fit')).to_contain_text('C#, SQL Server')
                 expect(page.locator('.fit')).to_contain_text('4+ years')
-                expect(page.locator('#detail')).to_contain_text('Verify pending OPT')
+                for requirement in ('accepts pending OPT', 'start condition', 'future H-1B sponsorship'):
+                    expect(page.locator('#detail summary').filter(has_text=requirement)).to_have_count(1)
                 expect(page.locator('#advance option[value=approved]')).to_have_count(0)
                 assert page.locator('#modal').evaluate('(el) => el.scrollWidth <= el.clientWidth')
                 page.locator('#close').click()
