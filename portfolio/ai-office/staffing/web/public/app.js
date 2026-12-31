@@ -7,11 +7,14 @@ const db=new Promise((resolve,reject)=>{
  req.onsuccess=()=>resolve(req.result)
 })
 let cloudKey = sessionStorage.getItem('office:cloud')||'';
-async function rpc(action,data={},revision){
+async function rpc(action,data={},revision,accessKey=cloudKey){
  const r=await fetch("https://szalpqiidotcpkvzawuz.supabase.co/functions/v1/staffing",{
-   method:'POST',headers:{'Content-Type':'application/json','x-desk-key':cloudKey},
+   method:'POST',headers:{'Content-Type':'application/json','x-desk-key':accessKey},
    body:JSON.stringify({action,data,revision})
  });
+ if(action==="state" && (r.status===401 || r.status===403)){
+   throw new Error("The operator key was rejected. Copy the current staffing_operator value from Vault and try again.");
+ }
  const result=await r.json();
  if(!r.ok)throw Error(result.error||"Cloud unavailable");
  return result;
@@ -235,7 +238,10 @@ function fitPanel(x) {
   if (level) panel.append(el("p","Listing mentions "+level+(fit.profileYears ? ". Profile mentions "+fit.profileYears : "")+". Check that the experience applies to this role."));
   const literal = fit.overlap!=null && fit.overlap!==x.score ? "skill overlap excluding waived terms ("+fit.overlap+"%)" : "skill overlap ("+x.score+"%)";
   const basis = fit.coverage==null ? literal : "technology coverage ("+fit.coverage+"%)";
-  panel.append(el("small","60% from "+basis+" and 40% from AI similarity ("+x.semantic+"/100). "+
+  const technical = fit.singleMatch
+    ? "Only one technology was recognized. 30% from "+basis+", 30% from "+literal
+    : "60% from "+basis;
+  panel.append(el("small",technical+" and 40% from AI similarity ("+x.semantic+"/100). "+
     (fit.coverage==null ? "No recognized technology requirements. " : "Preferred technologies count half. ")+"Use fit for ranking only. Verify eligibility separately."));
   return panel;
 }
@@ -432,14 +438,47 @@ $("#mailbox").onclick=async()=>{
 };
 $("#connect").onclick=()=>{
  if(cloudKey){sessionStorage.removeItem('office:cloud');location.reload();return}
- const f=form([["key","Operator key","password","Paste staffing_operator from your vault"]],{},"Unlock cloud",async data=>{
-  cloudKey=data.key.trim();
-  try{await load();sessionStorage.setItem('office:cloud',cloudKey);modal.close();switchView("queue")}
-  catch(e){cloudKey="";notify(e.message)}
+ const f=form([["key","Operator key","password","Paste the 48-character value"]],{},"Unlock cloud",async data=>{
+  if(submit.disabled)return;
+  const value=data.key.trim();
+  input.value="";
+  // The operator credential is 24 bytes encoded as hex. Never send a worker key.
+  if(!/^[0-9a-fA-F]{48}$/.test(value)){
+   notify("Use the 48-character staffing_operator value from Vault. Only digits and letters A–F are valid.");
+   input.focus();
+   return;
+  }
+  const key=value.toLowerCase();
+  submit.disabled=input.disabled=true;
+  submit.textContent="Checking key…";
+  $("#error").textContent="";
+  try{
+   // Verify the proposed key without touching the active session or local records.
+   const next=await rpc("state",{},undefined,key);
+   if(!modal.open || !f.isConnected)return;
+   if(next.cloud!==true)throw Error("Could not confirm the cloud workspace. Try again.");
+   sessionStorage.setItem("office:cloud",key);
+   cloudKey=key;
+   state=next;
+   modal.close();
+   switchView("queue");
+  }catch(e){
+   if(modal.open && f.isConnected){
+    submit.disabled=input.disabled=false;
+    submit.textContent="Unlock cloud";
+    notify(e.message);
+    input.focus();
+   }
+  }
  });
- f.elements.key.autocomplete="off";
+ const input=f.elements.key, submit=f.querySelector("button[type=submit]");
+ input.autocomplete="off";
+ input.autocapitalize="none";
+ input.spellcheck=false;
+ input.oninput=()=>{$("#error").textContent=""};
+ modal.addEventListener("close",()=>{input.value=""},{once:true});
  const link=el("a","Open Supabase Vault","link");
  link.href="https://supabase.com/dashboard/project/szalpqiidotcpkvzawuz/integrations/vault/secrets";link.target="_blank";link.rel="noreferrer";
- show("Cloud desk",el("p","For ssaka2@govst.edu. Copy the staffing_operator secret. Never share the worker key. Local records remain separate."),link,f,el("small","The cloud session stays in this tab until you lock it. Use a trusted device."));
+ show("Cloud desk",el("p","Open Vault, find staffing_operator and copy its decrypted value. Keep your account password and worker key private."),link,f,el("small","Cloud access lasts in this tab until you lock it. Local records stay separate."));
 };
 load().catch(e=>{list.textContent=e.message;if(cloudKey){$("#connect").textContent="Return to local desk";}});
