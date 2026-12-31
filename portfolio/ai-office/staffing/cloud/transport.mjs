@@ -36,7 +36,11 @@ export async function transport(action,data,rpc,request=fetch){
  const hold=async(reason)=>{await finish('hold',reason);return {message:reason}}
  const first=p.status==='queued'
  // Reload the case instead of assuming a previously queued packet is still eligible.
- const state=await rpc('reviewCase')
+ const reviewed=await rpc('reviewCase')
+ // next_mail() rebuilds the packet under lock at claim. Reject stale reads without consuming it.
+ if(!Number.isSafeInteger(p.revision)||reviewed?.revision!==p.revision)
+   return {message:'Workspace changed. Retry verification on the next scan.'}
+ const state=reviewed.state
  const item=state?.items.find(i=>i.id===p.id)
  const c=state?.candidates.find(v=>v.id===item?.candidate_id)
  const job=state?.jobs.find(v=>v.id===item?.job_id)

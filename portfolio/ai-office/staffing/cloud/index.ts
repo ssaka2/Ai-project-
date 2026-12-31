@@ -43,7 +43,7 @@ Deno.serve(async req=>{
   if(!await db('rpc/desk_access','POST',{passcode,worker}))return reply({error:'Invalid access key.'},403)
   if(['verifyMail','dispatch','inbox'].includes(action)){
    const rpc=async (op:string,args={})=>{
-     if(op==='reviewCase')return (await db('desk_data?id=eq.1&select=state'))[0].state
+     if(op==='reviewCase')return (await db('desk_data?id=eq.1&select=state,revision'))[0]
      return db('rpc/staffing_transport','POST',{op,args})
    }
    return reply(await transport(action,data,rpc))

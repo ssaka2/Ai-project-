@@ -285,7 +285,7 @@ function openCase(x,c,j) {
   for (const p of problems) detail.append(el("p",p,"alert"));
   if (c.consent && !x.blockers.length && ['prepared','approved'].includes(x.stage) && x.requirements.length) {
     detail.append(el("h3","Eligibility review · "+x.questions.length+" unresolved"),
-      el("small","Save one answer at a time. Editing an approved case resets approval and stops queued mail."));
+      el("small",(state.cloud ? "Cloud verification times use the server clock. " : "Local times use this device clock and stay in this browser. ")+ "Editing an approved case resets approval and stops queued mail."));
     for (const question of x.requirements) {
       const answer = x.answers?.find(a=>a.question===question);
       const box = el("details");

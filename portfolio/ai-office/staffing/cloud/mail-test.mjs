@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import {transport} from './transport.mjs'
 const recipient='apply@company.example'
-const base={id:'test',status:'queued',recipient,posting:{id:'j',company:'Example',location:'Chicago, IL',url:'https://company.example/job',listing:'open',verified_at:new Date().toISOString(),title:'Engineer',description:'SQL. Apply by email. Send your resume to '+recipient,country:'US'},resume:'Sample experience',letter:'Sample letter',name:'Test Candidate',contact:'test@example.org'}
-async function scenario({active=true,claim=true,pending=false,packet=base,messages=[],thread=[],fail=false}={}){
+const base={revision:7,id:'test',status:'queued',recipient,posting:{id:'j',company:'Example',location:'Chicago, IL',url:'https://company.example/job',listing:'open',verified_at:new Date().toISOString(),title:'Engineer',description:'SQL. Apply by email. Send your resume to '+recipient,country:'US'},resume:'Sample experience',letter:'Sample letter',name:'Test Candidate',contact:'test@example.org'}
+async function scenario({active=true,claim=true,pending=false,revision=7,packet=base,messages=[],thread=[],fail=false}={}){
  const sent=[],events=[];
  const rpc=async(op,args)=>{
   if(op==='config')return {key:'stub',inbox:'fake@example.org',activated:active}
   if(op==='next')return packet
-  if(op==='reviewCase')return {
+  if(op==='reviewCase')return {revision,state:{
    candidates:[{id:'c',name:'Test Candidate',email:'test@example.org',consent:true,experience:'Built SQL reports',skills:['SQL'],locations:['US'],target_role:'Engineer',authorization:'authorized',future_sponsorship:false,...(pending?{authorization:'opt_pending',availability:'After approval'}:{})}],
    jobs:[base.posting],items:[{id:base.id,job_id:'j',candidate_id:'c',mailTo:base.recipient,
-    stage:packet.status==='queued'?'approved':'applied',resume:base.resume,cover_letter:base.letter,questions:[],blockers:[]}]}
+    stage:packet.status==='queued'?'approved':'applied',resume:base.resume,cover_letter:base.letter,questions:[],blockers:[]}]}}
   if(op==='claim')return claim
   if(op==='finish')events.push(args)
  }
@@ -28,7 +28,7 @@ const first=await scenario()
 assert.deepEqual(first.sent[0][1].to,[recipient])
 assert.ok(first.sent[0][1].text.includes('Sample experience'))
 assert.equal(first.events[0].outcome,'sent')
-for(const opts of [{pending:true},{active:false},{claim:false},{packet:{...base,recipient:'other@example.org'}},{messages:[{to:[recipient],subject:first.sent[0][1].subject}]}])
+for(const opts of [{revision:8},{packet:{...base,revision:undefined}},{pending:true},{active:false},{claim:false},{packet:{...base,recipient:'other@example.org'}},{messages:[{to:[recipient],subject:first.sent[0][1].subject}]}])
  assert.equal((await scenario(opts)).sent.length,0)
 const packet={...base,status:'sent',message:'orig',thread:'thread'}
 const original={message_id:'orig',to:[recipient],labels:['sent'],thread_id:'thread'}
