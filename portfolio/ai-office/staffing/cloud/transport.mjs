@@ -1,3 +1,4 @@
+import {verified} from './flow.mjs'
 import {drafts} from './outreach.mjs'
 const api='https://api.agentmail.to/v0'
 export async function transport(action,data,rpc,request=fetch){
@@ -34,8 +35,17 @@ export async function transport(action,data,rpc,request=fetch){
  const finish=(outcome,receipt,thread='')=>rpc('finish',{id:p.id,outcome,receipt,thread})
  const hold=async(reason)=>{await finish('hold',reason);return {message:reason}}
  const first=p.status==='queued'
- const c={name:p.name,email:p.contact,consent:true}
- const choices=drafts({stage:'approved',questions:[],blockers:[],resume:p.resume,cover_letter:p.letter},c,p.posting,[])
+ // Reload the case instead of assuming a previously queued packet is still eligible.
+ const state=await rpc('reviewCase')
+ const item=state?.items.find(i=>i.id===p.id)
+ const c=state?.candidates.find(v=>v.id===item?.candidate_id)
+ const job=state?.jobs.find(v=>v.id===item?.job_id)
+ if(!verified(p.posting)||!item||!c||!job||c.demo||job.demo||item.mailTo!==p.recipient||
+    item.stage!==(first?'approved':'applied')||job.id!==p.posting.id||
+    item.resume!==p.resume||item.cover_letter!==p.letter||c.email!==p.contact||c.name!==p.name)
+   return hold('Review changed application before dispatch')
+ // Generate the original subject for duplicate detection. SQL controls follow-up timing.
+ const choices=drafts({...item,stage:'approved',mailTo:null},c,job,state.items)
  const packet=choices.find(d=>d.email===p.recipient)
  if(!packet||!p.resume||!p.letter||p.posting.country!=='US'||/no[-_]?reply@|@example\.(org|com|net)$|\.invalid$/i.test(p.recipient))return hold('Check posting and address')
  if(list.next_page_token)return hold('Review mailbox history before sending')

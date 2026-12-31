@@ -1,3 +1,4 @@
+import {unanswered} from './eligibility.mjs'
 // Pure workflow decisions. The caller owns authentication, consent checks and storage.
 export function verified(job) {
   const age = Date.now() - Date.parse(job.verified_at);
@@ -52,7 +53,9 @@ function dayOf(value) {
 }
 
 function blocked(item) {
-  return Boolean(item.questions?.length || item.blockers?.length);
+  return !Array.isArray(item.requirements) || !Array.isArray(item.answers) ||
+    unanswered(item.requirements, item.answers).length > 0 ||
+    Boolean(item.questions?.length || item.blockers?.length);
 }
 
 export function transition(item, target, note, evidence, consent, timestamp) {
