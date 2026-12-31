@@ -18,14 +18,23 @@ const aliases = new Map([
 const terms = [...aliases.keys()].sort((a,b)=>b.length-a.length)
   .map(s=>s.replace(/[.+]/g,'\\$&')).join('|')
 const tech = new RegExp('(?<![\\p{L}\\p{N}_+#])(?:'+terms+')(?![\\p{L}\\p{N}_+#])','giu')
+// A waiver applies to the adjoining technology list, not the entire
+// sentence. Keep "Java required" in "Java required, but no prior Python
+// experience required". Filter before selecting model excerpts as well.
+const group=new RegExp(tech.source+'(?:(?: (?:and|or) | *[,/] *(?:(?:and|or) )?)'+tech.source+')*','giu')
+const waivedBefore=/\b(?:no|without|not(?: (?:require|need))?|(?:do|does)n['’]t (?:require|need)) (?:(?:any|prior|previous|professional|hands-on|working) )*(?:(?:experience|knowledge|proficiency|background|familiarity) (?:with|in|of|using) )?$/i
+const waivedAfter=/^ (?:(?:experience|knowledge|background|skills?) )?(?:(?:(?:is|are) )?not|(?:is|are)n['’]t) (?:required|necessary|needed|mandatory)\b/i
+function removeWaivers(text,excluded){
+  return text.replace(group,(value,index)=>{
+    const before=text.slice(Math.max(0,index-120),index)
+    const after=text.slice(index+value.length,index+value.length+80)
+    if(!waivedBefore.test(before) && !waivedAfter.test(after))return value
+    if(excluded)for(const term of stack(value))excluded.add(term)
+    return ''
+  })
+}
 function stack(text){
-  const found=new Set()
-  for(const m of text.matchAll(tech)){
-    if(/\b(?:not|without|no)\s+$/i.test(text.slice(Math.max(0,m.index-12),m.index)))continue
-    if(/^\s+(?:experience\s+)?(?:is\s+)?not required\b/i.test(text.slice(m.index+m[0].length)))continue
-    found.add(aliases.get(m[0].toLowerCase()))
-  }
-  return found
+  return new Set(Array.from(text.matchAll(tech),m=>aliases.get(m[0].toLowerCase())))
 }
 
 // Board normalization collapses line breaks. Recognize headings within a
@@ -39,7 +48,7 @@ const list=values=>[...new Set(values)].join(', ')
 const modelText=parts=>parts.filter(Boolean).join('\n').slice(0,900)
 
 export function candidateContext(c){
-  const supplied=(c.skills||[]).map(clean)
+  const supplied=(c.skills||[]).map(label=>removeWaivers(clean(label)))
   const skills=stack(supplied.join(', '))
   const experience=clean(c.experience)
   const years=experience.match(duration)?.[0]
@@ -48,16 +57,17 @@ export function candidateContext(c){
   const role=clean(c.target_role)
   // For long lists, reserve space for entries from both ends even when
   // a skill is outside the technology vocabulary.
-  const highlights=list([...skills,...stack(experience),...supplied.slice(-2),...supplied])
+  const highlights=list([...skills,...stack(removeWaivers(experience)),...supplied.slice(-2),...supplied])
   return {input:modelText([role.slice(0,140),role.match(level)?.[0],years,highlights]),skills,years}
 }
 
 export function vacancyContext(job){
-  const title=clean(job.title)
+  const excluded=new Set()
+  const title=removeWaivers(clean(job.title),excluded)
   const weights=new Map([...stack(title)].map(t=>[t,2]))
   const passages=[]
   let priority=2, seniority=title.match(level)?.[0]
-  const sections=clean(job.description).split(headings)
+  const sections=removeWaivers(clean(job.description),excluded).split(headings)
   for(const [index,part] of sections.entries()){
     if(index%2){
       // Some feeds flatten the entire posting beneath one About us heading.
@@ -89,7 +99,7 @@ export function vacancyContext(job){
   const years=(passages.find(p=>p.years && !p.optional) || passages.find(p=>p.years))?.years
   const excerpts=[...new Set(passages.map(p=>p.text))].slice(0,3)
   const skills=[...weights.keys()].sort((a,b)=>weights.get(b)-weights.get(a))
-  return {input:modelText([title.slice(0,140),seniority,years,list(skills),...excerpts]),weights,seniority,years}
+  return {input:modelText([title.slice(0,140),seniority,years,list(skills),...excerpts]),weights,seniority,years,excluded}
 }
 
 // Years inform the embedding, but time on one tool and overall tenure may
@@ -103,7 +113,13 @@ export function explainFit(candidate,job,item){
     else other.push(term)
   }
   const coverage=possible?Math.round(100*earned/possible):null
-  const evidence=coverage??item.score
-  const score=Math.round(.6*evidence+.4*item.semantic)
-  return {score,coverage,matched,other,seniority:job.seniority,years:job.years,profileYears:candidate.years}
+  // With no remaining recognized terms, retain literal matches outside
+  // the vocabulary without crediting the waived terms a second time.
+  let overlap=item.score
+  if(!possible && job.excluded.size && item.evidence?.length){
+    const kept=item.evidence.filter(label=>![...stack(label)].some(term=>job.excluded.has(term)))
+    overlap=Math.round(item.score*kept.length/item.evidence.length)
+  }
+  const score=Math.round(.6*(coverage??overlap)+.4*item.semantic)
+  return {score,coverage,overlap,matched,other,seniority:job.seniority,years:job.years,profileYears:candidate.years}
 }

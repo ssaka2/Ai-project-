@@ -337,3 +337,38 @@ test('single flattened paragraph retains late terms and context on both sides',a
   assert.doesNotMatch(profile,/Review projects/)
   assert.match(role,/design APIs/)
 })
+
+test('waived experience is excluded from coverage and job embeddings without losing nearby requirements',async()=>{
+  const descriptions=[
+    'Java is required. No prior Python experience required.',
+    'Java is required, but no previous experience with Python is necessary.',
+    'Python experience is not necessary, but Java is required.',
+    'We do not require prior experience in Python. Java required.',
+    'Java required. Experience with Python or Ruby is not required.',
+    'Java required. No prior C# or ASP.NET Core experience required.',
+    'Java required. No prior SQL Server experience is needed.'
+  ]
+  await setup(descriptions)
+  await call('candidate',{...row.state.candidates[0],skills:['Java'],experience:'Developed web services.'})
+  infer=()=>[1,0]
+  await call('scan')
+  const result=await call('state')
+  assert.equal(result.items.length,descriptions.length)
+  for(const item of result.items){
+    assert.equal(item.fit.coverage,100)
+    assert.deepEqual(item.fit.matched,['Java'])
+    assert.deepEqual(item.fit.other,[])
+  }
+  assert.ok(prompts.every(t=>!/(?:Python|Ruby|C#|ASP\.NET|SQL Server)/i.test(t)))
+})
+
+test('waived skills alone cannot earn fit points through the literal overlap fallback',async()=>{
+  await setup(['No prior Python experience is required. Training provided.'])
+  await call('candidate',{...row.state.candidates[0],skills:['Python']})
+  infer=()=>[1,0]
+  await call('scan')
+  const {items:[item]}=await call('state')
+  assert.equal(item.score,100,'original literal overlap stays visible')
+  assert.deepEqual(item.fit.matched,[])
+  assert.equal(item.fit.score,40)
+})

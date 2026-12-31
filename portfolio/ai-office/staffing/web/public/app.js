@@ -233,9 +233,10 @@ function fitPanel(x) {
   if (fit.other.length) panel.append(el("p","Other technologies in the listing · "+fit.other.join(", ")));
   const level = [fit.seniority,fit.years].filter(Boolean).join(" · ");
   if (level) panel.append(el("p","Listing mentions "+level+(fit.profileYears ? ". Profile mentions "+fit.profileYears : "")+". Check that the experience applies to this role."));
-  const basis = fit.coverage==null ? "skill overlap ("+x.score+"%)" : "technology coverage ("+fit.coverage+"%)";
+  const literal = fit.overlap!=null && fit.overlap!==x.score ? "skill overlap excluding waived terms ("+fit.overlap+"%)" : "skill overlap ("+x.score+"%)";
+  const basis = fit.coverage==null ? literal : "technology coverage ("+fit.coverage+"%)";
   panel.append(el("small","60% from "+basis+" and 40% from AI similarity ("+x.semantic+"/100). "+
-    (fit.coverage==null ? "No technologies recognized. " : "Preferred technologies count half. ")+"Use fit for ranking only. Verify eligibility separately."));
+    (fit.coverage==null ? "No recognized technology requirements. " : "Preferred technologies count half. ")+"Use fit for ranking only. Verify eligibility separately."));
   return panel;
 }
 function openCase(x,c,j) {

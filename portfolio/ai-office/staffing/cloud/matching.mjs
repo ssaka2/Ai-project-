@@ -1,7 +1,7 @@
 import {invalidateMatch} from './desk.mjs'
 import {candidateContext,vacancyContext,explainFit} from './fit.mjs'
 
-const version='gte-small:2:'
+const version='gte-small:3:'
 const maxCases=8, maxCalls=12
 export const workspaceLimit=5500000
 const timeout=Error('AI time budget used')
