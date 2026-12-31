@@ -113,13 +113,15 @@ export function explainFit(candidate,job,item){
     else other.push(term)
   }
   const coverage=possible?Math.round(100*earned/possible):null
-  // With no remaining recognized terms, retain literal matches outside
-  // the vocabulary without crediting the waived terms a second time.
+  // One matched tool could otherwise earn all 60 technical points.
+  // Share those points with the overlap across the profile in this case.
+  const singleMatch=job.weights.size===1 && matched.length===1
   let overlap=item.score
-  if(!possible && job.excluded.size && item.evidence?.length){
-    const kept=item.evidence.filter(label=>![...stack(label)].some(term=>job.excluded.has(term)))
+  if((singleMatch || !possible) && job.excluded.size && item.evidence?.length){
+    const kept=item.evidence.filter(label=>![...stack(label)].some(term=>job.excluded.has(term) && !job.weights.has(term)))
     overlap=Math.round(item.score*kept.length/item.evidence.length)
   }
-  const score=Math.round(.6*(coverage??overlap)+.4*item.semantic)
-  return {score,coverage,overlap,matched,other,seniority:job.seniority,years:job.years,profileYears:candidate.years}
+  const technical=singleMatch ? (coverage+overlap)/2 : (coverage??overlap)
+  const score=Math.round((6*technical+4*item.semantic)/10)
+  return {score,coverage,overlap,singleMatch,matched,other,seniority:job.seniority,years:job.years,profileYears:candidate.years}
 }

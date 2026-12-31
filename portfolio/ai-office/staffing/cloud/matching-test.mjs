@@ -247,6 +247,52 @@ test('fit separates distinct technologies with identical model similarity and di
   assert.equal(unknown.fit.score,32)
 })
 
+test('one recognized match uses breadth and cannot outrank stronger stack evidence on coverage alone',async()=>{
+  await setup([
+    intro+'Requirements: Build interfaces with JavaScript. JavaScript experience required.',
+    'Required qualifications: C# .NET ASP.NET SQL Server JavaScript and SQL.',
+    'Required qualifications: C# .NET ASP.NET SQL Server JavaScript Azure AWS. Preferred skills: TypeScript.'
+  ])
+  await call('candidate',{...row.state.candidates[0],skills:[
+    'JavaScript','C#','.NET','ASP.NET','MSSQL','Redis','Docker','Blazor','PostgreSQL'
+  ]})
+  infer=()=>[1,0]
+  await call('scan')
+  // Replay existing similarity values without recomputing or invalidating them.
+  row.state.items.forEach((x,i)=>{x.semantic=[87,91,92][i]})
+  const saved=JSON.stringify(row)
+  const {items:[one,stack,cloud]}=await call('state')
+  assert.equal(one.fit.score,68)
+  assert.equal(one.fit.singleMatch,true)
+  assert.equal(one.fit.coverage,100)
+  assert.equal(one.fit.overlap,11)
+  assert.deepEqual(one.fit.matched,['JavaScript'])
+  assert.equal(stack.fit.coverage,83)
+  assert.equal(stack.fit.score,86)
+  assert.equal(cloud.fit.coverage,67)
+  assert.equal(cloud.fit.score,77)
+  assert.equal(stack.fit.singleMatch,false)
+  assert.equal(JSON.stringify(row),saved)
+})
+
+test('a single match excludes waived evidence, and missing or multiple technologies keep the original calculation',async()=>{
+  await setup(['Java required. No prior Python experience required.', 'SQL Server required.',
+    'Java and React required.', 'No prior Python experience required.'])
+  await call('candidate',{...row.state.candidates[0],skills:['Java','Python']})
+  infer=()=>[1,0]
+  await call('scan')
+  const {items:[one,missing,multi,empty]}=await call('state')
+  assert.equal(one.score,100)
+  assert.equal(one.fit.overlap,50)
+  assert.equal(one.fit.score,85)
+  assert.equal(missing.fit.singleMatch,false)
+  assert.equal(missing.fit.score,40)
+  assert.equal(multi.fit.singleMatch,false)
+  assert.equal(multi.fit.score,70)
+  assert.equal(empty.fit.singleMatch,false)
+  assert.equal(empty.fit.score,40)
+})
+
 test('model calls are bounded across many profiles and a deadline stops further work',async()=>{
   const {scoreBatch}=await import('./matching.mjs')
   await setup([dotnet])
