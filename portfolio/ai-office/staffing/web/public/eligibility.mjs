@@ -8,6 +8,10 @@ const key = text => text.trim().replace(/\s+/g,' ').toLowerCase()
 // cannot establish eligibility. Listing and profile edits retire active answers.
 export function review(item, candidate, job) {
   const {questions, blockers} = prepare(candidate, job)
+  // Preserve additional case-specific QA, even after the first answer is saved.
+  for (const q of [...(item.requirements || []), ...(item.questions || [])]) {
+    if (!questions.includes(q)) questions.push(q)
+  }
   return {requirements:questions, questions:unanswered(questions, item.answers), blockers}
 }
 

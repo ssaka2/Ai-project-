@@ -43,6 +43,15 @@ for (const root of ['cloud','web/public']) {
     c.consent=false
     await assert.rejects(answer(opt,'OPT accepted','confirmed',{target:'withdrawn'}))
   })
+  test(root+' retains case-specific questions across verification', async ()=>{
+    const {x,answer,advance}=await setup()
+    x.questions.push('Confirm commute policy.')
+    for (const q of x.requirements)await answer(q,'Confirmed — '+q)
+    assert.deepEqual(x.questions,['Confirm commute policy.'])
+    await assert.rejects(advance('approved'))
+    await answer('Confirm commute policy.','Employer permits relocation')
+    await advance('approved')
+  })
   test(root+' profile changes retire evidence and remove approval', async ()=>{
     const {x,answer,advance,s,c}=await setup()
     for (const q of x.requirements)await answer(q,'Confirmed — '+q)
