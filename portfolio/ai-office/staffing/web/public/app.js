@@ -226,15 +226,28 @@ function viewListing(j) {
   detail.append(f);
   for (const h of [...(j.checks||[])].reverse()) detail.append(el("p",h.at+" · "+h.status+" · "+h.evidence));
 }
+function fitPanel(x) {
+  const fit = x.fit;
+  const panel = group("box fit",el("h3","Role fit · "+fit.score+"/100"));
+  if (fit.matched.length) panel.append(el("p","Shared technologies · "+fit.matched.join(", ")));
+  if (fit.other.length) panel.append(el("p","Other technologies in the listing · "+fit.other.join(", ")));
+  const level = [fit.seniority,fit.years].filter(Boolean).join(" · ");
+  if (level) panel.append(el("p","Listing mentions "+level+(fit.profileYears ? ". Profile mentions "+fit.profileYears : "")+". Check that the experience applies to this role."));
+  const literal = fit.overlap!=null && fit.overlap!==x.score ? "skill overlap excluding waived terms ("+fit.overlap+"%)" : "skill overlap ("+x.score+"%)";
+  const basis = fit.coverage==null ? literal : "technology coverage ("+fit.coverage+"%)";
+  panel.append(el("small","60% from "+basis+" and 40% from AI similarity ("+x.semantic+"/100). "+
+    (fit.coverage==null ? "No recognized technology requirements. " : "Preferred technologies count half. ")+"Use fit for ranking only. Verify eligibility separately."));
+  return panel;
+}
 function openCase(x,c,j) {
   const id = x.id;
   const problems = [...x.blockers,...x.questions];
   if (!j.demo && !verified(j)) problems.push("Applications paused. Verify the opening with the employer.");
   show(j.title,el("p",j.company+" · "+j.location),group("spread",el("strong",c.name),button("Edit candidate",()=>candidate(c))),
     group("box",el("span",x.stage,"badge"),el("h3",x.task.agent),el("p",x.task.action),el("small",x.task.due ? "Due "+x.task.due : "")),
+    ...(x.fit ? [fitPanel(x)] : x.fitPending ? [el("small","AI fit pending · Using skill overlap until a scan succeeds.")] : []),
     el("p",x.score+"% of candidate skills mentioned · "+(x.evidence.join(", ")||"No matching skills")),
     documentPanel("Job description",j.description),documentPanel("Résumé",x.resume),documentPanel("Cover letter",x.cover_letter));
-  if (Number.isFinite(x.semantic)) detail.append(el("p","AI similarity · "+x.semantic+" / 100. A ranking aid only."));
   if (x.mailTo) detail.append(el("p","Email to "+x.mailTo+" · "+x.mailStatus));
   const optionsForMail=drafts(x,c,j,state.items);
   if (x.stage==="approved" && c.consent && !problems.length && !x.mailTo) {
@@ -347,12 +360,15 @@ function render() {
   } else {
     const people = new Map(candidates.map(c=>[c.id,c]));
     const roles = new Map(jobs.map(j=>[j.id,j]));
-    for(const x of [...items].sort((a,b)=>b.score-a.score)) {
+    const rank = x=>x.fit?.score ?? x.score;
+    for(const x of [...items].sort((a,b)=>rank(b)-rank(a) || b.score-a.score)) {
       const c=people.get(x.candidate_id),j=roles.get(x.job_id);
       if (!c || !j || (stage.value && x.stage!==stage.value) || !match(c.name,j.company,j.title,j.location,x.task.agent,...x.evidence)) continue;
       const row = button("",()=>openCase(x,c,j),"case");
       row.append(pair(c.name,c.target_role),pair(j.title,j.company+" · "+j.location),
-        group("",el("span",x.stage,"badge"),el("small",x.score+"% skill overlap")),
+        group("",el("span",x.stage,"badge"),
+          ...(x.fit ? [el("strong","Fit "+x.fit.score+"/100","fit-score")] : x.fitPending ? [el("small","AI fit pending")] : []),
+          el("small",x.score+"% skill overlap")),
         !j.demo && (!verified(j) || x.outreachPaused) && ["prepared","approved","applied"].includes(x.stage)
           ? pair("Outreach paused",listingLabel(j)) : pair(x.task.agent+(x.task.due?" · "+x.task.due:""),x.task.action),el("span","→","arrow"));
       list.append(row);

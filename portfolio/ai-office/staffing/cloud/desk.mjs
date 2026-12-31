@@ -17,6 +17,12 @@ function assign(s,refresh){
 }
 const add=(s,j)=>{if(s.jobs.some(x=>jobKey(x)===jobKey(j)))return false;s.jobs.push({...j,id:uid(),listing:'unverified'});return true}
 const source = b => b.provider+'/'+b.board.toLowerCase();
+export function invalidateMatch(item){
+  delete item.semantic
+  delete item.semanticKey
+  delete item.semanticRetry
+}
+
 function refresh(s,j,row,closed){
  const changed=Object.keys(row).some(k=>k!=='url' && j[k]!==row[k]);
  const reset=closed ? j.listing!=='closed' : changed || !j.listing || j.listing==='closed';
@@ -25,6 +31,7 @@ function refresh(s,j,row,closed){
  j.verified_at=clock();
  if(!reset)return;
  for(const x of s.items.filter(i=>i.job_id===j.id)){
+  invalidateMatch(x);
   if(x.stage==='applied')x.outreachPaused=true;
   if(x.mailTo){
    delete x.mailTo;
@@ -32,7 +39,6 @@ function refresh(s,j,row,closed){
   }
   if(!['prepared','approved'].includes(x.stage))continue;
   const c=find(s.candidates,x.candidate_id);
-  delete x.semantic;
   Object.assign(x,{stage:'prepared',updated_at:clock(),resume:'',cover_letter:''});
   if(!closed && c.consent)Object.assign(x,prepare(c,j));
   x.history.push({stage:'prepared',at:x.updated_at,note:closed?'Listing closed.':'Listing refreshed. Review again.'});
@@ -79,7 +85,9 @@ export async function act(s,a,d){
   let c=profile(d);
   if(s.candidates.some(x=>x.id!==d.id&&x.email.toLowerCase()===c.email.toLowerCase()))throw Error('Email already tracked.');
   if(d.id) Object.assign(find(s.candidates,d.id),c);else s.candidates.push({...c,id:uid()});
-  if(!c.consent) for(const x of s.items.filter(x=>x.candidate_id===d.id&&['approved','prepared'].includes(x.stage))){
+  if(d.id) for(const x of s.items.filter(x=>x.candidate_id===d.id)){
+   invalidateMatch(x);
+   if(c.consent||!['approved','prepared'].includes(x.stage))continue;
    Object.assign(x,{stage:'prepared',resume:'',cover_letter:''});x.history.push({stage:'prepared',at:clock(),note:'Consent paused. Approval reset.'})
   }
   assign(s,d.id)

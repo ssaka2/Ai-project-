@@ -78,14 +78,46 @@ def run(hosted=False):
                 if output := os.getenv('STAFFING_EXPORT'):
                     download.value.save_as(output)
                 page.locator('#close').click()
+                # A pending role has greater literal overlap, but ranks below a stronger scored role.
+                cloud = dict(boards=[], revision=1, cloud=True, health='Test scan passed',
+                             candidates=[dict(id='c', name='Sample', target_role='Developer', consent=True)],
+                             jobs=[], items=[])
+                for number, company in enumerate(['Pending Systems', 'Lakefront API']):
+                    cloud['jobs'].append(dict(id=number, title='Developer', location='Chicago', company=company,
+                                              description='Requires C# and SQL Server.', listing='unverified'))
+                    cloud['items'].append(dict(id=str(number), job_id=number, candidate_id='c',
+                                               stage='prepared', score=50 if number else 75, evidence=['C#'],
+                                               history=[], questions=['Verify pending OPT.'], blockers=[],
+                                               task=dict(agent='Intake', action='Verify details.')))
+                cloud['items'][0]['fitPending'] = True
+                cloud['items'][1].update(semantic=80, fit=dict(score=92, coverage=100, years='4+ years',
+                                         profileYears='5 years', matched=['C#', 'SQL Server'], other=[]))
                 page.route('https://szalpqiidotcpkvzawuz.supabase.co/**', lambda route: route.fulfill(
                     headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-desk-key'},
-                    json={'items': [], 'jobs': [], 'boards': [], 'candidates': [], 'revision': 1,
-                          'cloud':True, 'health':'Test scan passed'}))
+                    json=cloud))
                 page.get_by_role('button', name='Cloud desk').click()
                 page.locator('input[name=key]').fill('mock-operator')
                 page.get_by_role('button',name='Unlock cloud').click()
                 expect(page.locator('#mode')).to_contain_text('Test scan passed')
+                first = page.locator('.case').first
+                expect(first).to_contain_text('Lakefront API')
+                expect(first).to_contain_text('Fit 92/100')
+                expect(page.locator('.case').last).to_contain_text('AI fit pending')
+                page.set_viewport_size({'width':390,'height':844})
+                first.click()
+                expect(page.locator('.fit')).to_contain_text('C#, SQL Server')
+                expect(page.locator('.fit')).to_contain_text('4+ years')
+                expect(page.locator('#detail')).to_contain_text('Verify pending OPT')
+                expect(page.locator('#advance option[value=approved]')).to_have_count(0)
+                assert page.locator('#modal').evaluate('(el) => el.scrollWidth <= el.clientWidth')
+                page.locator('#close').click()
+                cloud['items'][1].pop('fit')
+                cloud['items'][1].pop('semantic')
+                cloud['items'][1]['fitPending'] = True
+                page.locator('#refresh').click()
+                expect(page.locator('.fit-score')).to_have_count(0)
+                expect(first).to_contain_text('Pending Systems')
+                page.set_viewport_size({'width':1300,'height':850})
                 page.get_by_role('button',name='Verify mailbox').click()
                 expect(page.locator('input[name=code]')).to_have_attribute('type','password')
                 page.locator('#close').click()
