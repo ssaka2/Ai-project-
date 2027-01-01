@@ -87,3 +87,7 @@ input,select{font-size:16px}
 .privacy{color:#415951;font-size:14px;margin:6px 0}
 
 .mode{margin:12px 0;font-size:14px;color:#305849}.mode span{flex:1;min-width:180px}#connect{border-color:#086b52;color:#086b52}
+
+.fit{display:grid;gap:6px;background:#f4faf6;font-size:14px}
+.fit h3,.fit-score{color:var(--green)}
+.fit-score{display:block;margin-top:4px}

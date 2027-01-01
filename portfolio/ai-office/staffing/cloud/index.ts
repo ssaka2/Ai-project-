@@ -1,3 +1,4 @@
+import {probe,scoreBatch,showMatches,workspaceLimit} from './matching.mjs'
 import {transport} from './transport.mjs'
 import {drafts} from './outreach.mjs'
 import {act} from './desk.mjs'
@@ -14,22 +15,15 @@ async function db(path:string,method='GET',body?:unknown){
  if(!r.ok)throw Error('Cloud database unavailable.')
  return await r.json()
 }
-async function signals(s:any,probe=false){
- const candidate=s.candidates.find((c:any)=>c.consent&&!c.demo&&s.items.some((i:any)=>i.candidate_id===c.id&&i.stage==='prepared'&&i.semantic==null))
- if(!candidate&&!probe)return 'No pending AI comparisons'
- const model=new Supabase.ai.Session('gte-small')
- const embed=(v:string)=>model.run(v.slice(0,260),{mean_pool:true,normalize:true})
- const left=await embed(candidate?candidate.target_role+' '+candidate.skills.join(' '):'C# .NET developer')
- const cases=probe?[{}]:s.items.filter((i:any)=>i.candidate_id===candidate.id&&i.stage==='prepared'&&i.semantic==null).sort((a:any,b:any)=>b.score-a.score).slice(0,1)
- for(const i of cases){
-  const job=s.jobs.find((j:any)=>j.id===i.job_id)
-  const right=await embed(probe?'Software engineer C#':job.title+' '+job.description)
-  i.semantic=Math.round(100*left.reduce((acc:number,x:number,k:number)=>acc+x*right[k],0))
-  if(!Number.isFinite(i.semantic))throw Error('No score')
+function embedder(){
+ let model: InstanceType<typeof Supabase.ai.Session>
+ return (text:string)=>{
+  model??=new Supabase.ai.Session('gte-small')
+  return model.run(text,{mean_pool:true,normalize:true})
  }
- return probe?'Embedding test '+cases[0].semantic:cases.length+' AI comparisons'
 }
 Deno.serve(async req=>{
+ const started=Date.now()
  if(req.method==='OPTIONS')return new Response(null,{headers:cors})
  if(req.method!=='POST')return reply({error:'POST required'},405)
  try{
@@ -48,7 +42,10 @@ Deno.serve(async req=>{
   const worker=['scan','probe','dispatch'].includes(action)
   if(!await db('rpc/desk_access','POST',{passcode,worker}))return reply({error:'Invalid access key.'},403)
   if(['verifyMail','dispatch','inbox'].includes(action)){
-   const rpc=(op:string,args={})=>db('rpc/staffing_transport','POST',{op,args})
+   const rpc=async (op:string,args={})=>{
+     if(op==='reviewCase')return (await db('desk_data?id=eq.1&select=state,revision'))[0]
+     return db('rpc/staffing_transport','POST',{op,args})
+   }
    return reply(await transport(action,data,rpc))
   }
   const [row]=await db('desk_data?id=eq.1')
@@ -61,10 +58,11 @@ Deno.serve(async req=>{
    for(const target of ['approved','applied','interview','offer','accepted','placed'])
     await act(sim,'transition',{id:sim.items[0].id,target,evidence:'Started work on 2025-01-03'})
    let ai='Unavailable'
-   try{ai=await signals(sim,true)}catch{}
+   try{ai=await probe(embedder())}catch{}
    return reply({jobs:jobs.length,stage:sim.items[0].stage,ai})
   }
   if(action==='state'){
+   await showMatches(s)
    for(const item of s.items){
     const c=s.candidates.find((v:any)=>v.id===item.candidate_id)
     item.task=c?.consent?nextTask(item):{agent:'Intake',action:'Paused until consent',due:''}
@@ -82,7 +80,9 @@ Deno.serve(async req=>{
   let message=''; const patch:any={}
   if(action==='scan'){
    message=await act(s,'sync',{})
-   try{message+=' · '+await signals(s)}catch{message+=' · Embedding unavailable'}
+   // Leave room for the revision-checked write in the 40s cron request.
+   const deadline=Math.min(started+33000,Date.now()+8000)
+   try{message+=' · '+await scoreBatch(s,embedder(),deadline)}catch{message+=' · Embedding unavailable'}
    patch.last_scan=new Date().toISOString();patch.health=message
   }else if(action==='queue'){
    if(!row.mail_sender||data.sender!==row.mail_sender||!row.mail_verified_at||Date.now()-Date.parse(row.mail_verified_at)>=14400000)throw Error('Mailbox not verified. Use the manual draft option.')
@@ -102,12 +102,11 @@ Deno.serve(async req=>{
    if(action==='board'&&s.boards.length>=5)throw Error('Pilot limit: five boards.')
    message=await act(s,action,data)
    for(const i of s.items){
-    if(action==='candidate'&&data.id===i.candidate_id){delete i.semantic}
     if(i.mailTo&&!['approved','applied'].includes(i.stage)){i.mailStatus='stopped';delete i.mailTo}
    }
   }
   delete s.revision
-  if(JSON.stringify(s).length>5500000)throw Error('Workspace size limit. Reduce boards or use manual entries.')
+  if(JSON.stringify(s).length>workspaceLimit)throw Error('Workspace size limit. Reduce boards or use manual entries.')
   const rows=await db('desk_data?id=eq.1&revision=eq.'+row.revision+'&select=revision','PATCH',{state:s,revision:row.revision+1,...patch})
   if(!rows.length)return reply({error:'Concurrent update. Please refresh.'},409)
   return reply({message})

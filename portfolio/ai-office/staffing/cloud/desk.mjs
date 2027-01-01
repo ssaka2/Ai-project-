@@ -1,3 +1,4 @@
+import {recordAnswer,review} from './eligibility.mjs'
 import {prepare,profile} from './intake.mjs'
 import {transition,nextTask,verified} from './flow.mjs'
 import {feedStatus,fetchJobs,jobKey,normalizeJob} from './boards.mjs'
@@ -17,6 +18,12 @@ function assign(s,refresh){
 }
 const add=(s,j)=>{if(s.jobs.some(x=>jobKey(x)===jobKey(j)))return false;s.jobs.push({...j,id:uid(),listing:'unverified'});return true}
 const source = b => b.provider+'/'+b.board.toLowerCase();
+export function invalidateMatch(item){
+  delete item.semantic
+  delete item.semanticKey
+  delete item.semanticRetry
+}
+
 function refresh(s,j,row,closed){
  const changed=Object.keys(row).some(k=>k!=='url' && j[k]!==row[k]);
  const reset=closed ? j.listing!=='closed' : changed || !j.listing || j.listing==='closed';
@@ -25,6 +32,7 @@ function refresh(s,j,row,closed){
  j.verified_at=clock();
  if(!reset)return;
  for(const x of s.items.filter(i=>i.job_id===j.id)){
+  invalidateMatch(x);
   if(x.stage==='applied')x.outreachPaused=true;
   if(x.mailTo){
    delete x.mailTo;
@@ -32,8 +40,7 @@ function refresh(s,j,row,closed){
   }
   if(!['prepared','approved'].includes(x.stage))continue;
   const c=find(s.candidates,x.candidate_id);
-  delete x.semantic;
-  Object.assign(x,{stage:'prepared',updated_at:clock(),resume:'',cover_letter:''});
+  Object.assign(x,{stage:'prepared',answers:[],updated_at:clock(),resume:'',cover_letter:''});
   if(!closed && c.consent)Object.assign(x,prepare(c,j));
   x.history.push({stage:'prepared',at:x.updated_at,note:closed?'Listing closed.':'Listing refreshed. Review again.'});
  }
@@ -79,8 +86,10 @@ export async function act(s,a,d){
   let c=profile(d);
   if(s.candidates.some(x=>x.id!==d.id&&x.email.toLowerCase()===c.email.toLowerCase()))throw Error('Email already tracked.');
   if(d.id) Object.assign(find(s.candidates,d.id),c);else s.candidates.push({...c,id:uid()});
-  if(!c.consent) for(const x of s.items.filter(x=>x.candidate_id===d.id&&['approved','prepared'].includes(x.stage))){
-   Object.assign(x,{stage:'prepared',resume:'',cover_letter:''});x.history.push({stage:'prepared',at:clock(),note:'Consent paused. Approval reset.'})
+  if(d.id) for(const x of s.items.filter(x=>x.candidate_id===d.id)){
+   invalidateMatch(x);
+   if(c.consent||!['approved','prepared'].includes(x.stage))continue;
+   Object.assign(x,{stage:'prepared',answers:[],resume:'',cover_letter:''});x.history.push({stage:'prepared',at:clock(),note:'Consent paused. Approval reset.'})
   }
   assign(s,d.id)
  }else if(a==='erase'){
@@ -127,14 +136,14 @@ export async function act(s,a,d){
   assign(s);msg=count+' new jobs · '+failed+' unavailable boards'
  }else{
   const x=find(s.items,d.id),c=find(s.candidates,x.candidate_id);
-  if(!c.consent&&d.target!=='withdrawn')throw Error('Consent required.');
+  if(!c.consent&&!(a==='transition'&&d.target==='withdrawn'))throw Error('Consent required.');
   if(a==='verify'){
-   if(c.authorization==='unknown'||c.future_sponsorship===null||!d.note.trim()||x.blockers.length||!x.questions.length)throw Error('Complete the candidate profile and record verified answers.');
-   x.history.push({stage:x.stage,at:clock(),note:d.note,evidence:x.questions.join(' ')});x.questions=[]
+   recordAnswer(x,c,find(s.jobs,x.job_id),d,clock())
   }else if(a==='transition'){
    const j=find(s.jobs,x.job_id);
    if(['approved','applied'].includes(d.target) && !(j.demo && c.demo) && !verified(j))
     throw Error('Verify the opening before approval or application.');
+   if(['approved','applied'].includes(d.target))Object.assign(x,review(x,c,j),{answers:x.answers||[]});
    if(['withdrawn','rejected'].includes(d.target)&&!d.note?.trim())throw Error('Add feedback or record reason unknown.');
    Object.assign(x,transition(x,d.target,d.note||'',d.evidence||'',c.consent,clock()));msg='Event recorded. Nothing was sent externally.'
   }else throw Error('Unknown action')

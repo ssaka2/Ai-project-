@@ -1,4 +1,5 @@
 import {drafts} from './outreach.mjs'
+import {review} from './eligibility.mjs'
 import {act} from './desk.mjs'
 const db=new Promise((resolve,reject)=>{
  const req=indexedDB.open("staffing-pilot",1);
@@ -7,11 +8,14 @@ const db=new Promise((resolve,reject)=>{
  req.onsuccess=()=>resolve(req.result)
 })
 let cloudKey = sessionStorage.getItem('office:cloud')||'';
-async function rpc(action,data={},revision){
+async function rpc(action,data={},revision,accessKey=cloudKey){
  const r=await fetch("https://szalpqiidotcpkvzawuz.supabase.co/functions/v1/staffing",{
-   method:'POST',headers:{'Content-Type':'application/json','x-desk-key':cloudKey},
+   method:'POST',headers:{'Content-Type':'application/json','x-desk-key':accessKey},
    body:JSON.stringify({action,data,revision})
  });
+ if(action==="state" && (r.status===401 || r.status===403)){
+   throw new Error("The operator key was rejected. Copy the current staffing_operator value from Vault and try again.");
+ }
  const result=await r.json();
  if(!r.ok)throw Error(result.error||"Cloud unavailable");
  return result;
@@ -226,15 +230,32 @@ function viewListing(j) {
   detail.append(f);
   for (const h of [...(j.checks||[])].reverse()) detail.append(el("p",h.at+" · "+h.status+" · "+h.evidence));
 }
+function fitPanel(x) {
+  const fit = x.fit;
+  const panel = group("box fit",el("h3","Role fit · "+fit.score+"/100"));
+  if (fit.matched.length) panel.append(el("p","Shared technologies · "+fit.matched.join(", ")));
+  if (fit.other.length) panel.append(el("p","Other technologies in the listing · "+fit.other.join(", ")));
+  const level = [fit.seniority,fit.years].filter(Boolean).join(" · ");
+  if (level) panel.append(el("p","Listing mentions "+level+(fit.profileYears ? ". Profile mentions "+fit.profileYears : "")+". Check that the experience applies to this role."));
+  const literal = fit.overlap!=null && fit.overlap!==x.score ? "skill overlap excluding waived terms ("+fit.overlap+"%)" : "skill overlap ("+x.score+"%)";
+  const basis = fit.coverage==null ? literal : "technology coverage ("+fit.coverage+"%)";
+  const technical = fit.singleMatch
+    ? "Only one technology was recognized. 30% from "+basis+", 30% from "+literal
+    : "60% from "+basis;
+  panel.append(el("small",technical+" and 40% from AI similarity ("+x.semantic+"/100). "+
+    (fit.coverage==null ? "No recognized technology requirements. " : "Preferred technologies count half. ")+"Use fit for ranking only. Verify eligibility separately."));
+  return panel;
+}
 function openCase(x,c,j) {
   const id = x.id;
+  if (['prepared','approved','applied'].includes(x.stage)) Object.assign(x,review(x,c,j));
   const problems = [...x.blockers,...x.questions];
   if (!j.demo && !verified(j)) problems.push("Applications paused. Verify the opening with the employer.");
   show(j.title,el("p",j.company+" · "+j.location),group("spread",el("strong",c.name),button("Edit candidate",()=>candidate(c))),
     group("box",el("span",x.stage,"badge"),el("h3",x.task.agent),el("p",x.task.action),el("small",x.task.due ? "Due "+x.task.due : "")),
+    ...(x.fit ? [fitPanel(x)] : x.fitPending ? [el("small","AI fit pending · Using skill overlap until a scan succeeds.")] : []),
     el("p",x.score+"% of candidate skills mentioned · "+(x.evidence.join(", ")||"No matching skills")),
     documentPanel("Job description",j.description),documentPanel("Résumé",x.resume),documentPanel("Cover letter",x.cover_letter));
-  if (Number.isFinite(x.semantic)) detail.append(el("p","AI similarity · "+x.semantic+" / 100. A ranking aid only."));
   if (x.mailTo) detail.append(el("p","Email to "+x.mailTo+" · "+x.mailStatus));
   const optionsForMail=drafts(x,c,j,state.items);
   if (x.stage==="approved" && c.consent && !problems.length && !x.mailTo) {
@@ -262,10 +283,25 @@ function openCase(x,c,j) {
   if (state.ai) detail.append(button("Prepare AI brief",()=>post("brief",{id})));
   if (!c.consent) detail.append(el("p","Candidate consent is required before approval or submission.","alert"));
   for (const p of problems) detail.append(el("p",p,"alert"));
-  if (x.questions.length && !x.blockers.length && x.stage==="prepared") {
-    const verify = form([["note","Record verified answers to all questions","textarea"]],{},"Confirm answers",data=>post("verify",{id,...data}));
-    verify.elements.note.required = true;
-    detail.append(verify);
+  if (c.consent && !x.blockers.length && ['prepared','approved'].includes(x.stage) && x.requirements.length) {
+    detail.append(el("h3","Eligibility review · "+x.questions.length+" unresolved"),
+      el("small",(state.cloud ? "Cloud verification times use the server clock. " : "Local times use this device clock and stay in this browser. ")+ "Editing an approved case resets approval and stops queued mail."));
+    for (const question of x.requirements) {
+      const answer = x.answers?.find(a=>a.question===question);
+      const box = el("details");
+      box.append(el("summary",(answer?.status || "unanswered")+" · "+question));
+      if (answer) box.append(el("p",[answer.response,answer.evidence,answer.source,answer.at].join(" · ")));
+      const fields = [
+        ["status","Answer",[["","Select answer"],["confirmed","Confirmed"],["denied","Denied"],["uncertain","Uncertain"]]],
+        ["source","Source","text","Employer email or posting reference"],
+        ["evidence","Evidence for this question","textarea"]
+      ];
+      if (answer?.status==="conflict") fields.push(["resolve","Resolve conflicting answers with new evidence","checkbox"]);
+      const verify = form(fields,{},"Save answer",data=>post("verify",{id,question,...data}));
+      verify.elements.evidence.required = true;
+      box.append(verify);
+      detail.append(box);
+    }
   }
   if (x.stage==="approved" && !x.mailTo && c.consent && !problems.length && /^https:\/\//i.test(j.url)) {
     const link = el("a","Open employer application ↗","link");
@@ -347,12 +383,15 @@ function render() {
   } else {
     const people = new Map(candidates.map(c=>[c.id,c]));
     const roles = new Map(jobs.map(j=>[j.id,j]));
-    for(const x of [...items].sort((a,b)=>b.score-a.score)) {
+    const rank = x=>x.fit?.score ?? x.score;
+    for(const x of [...items].sort((a,b)=>rank(b)-rank(a) || b.score-a.score)) {
       const c=people.get(x.candidate_id),j=roles.get(x.job_id);
       if (!c || !j || (stage.value && x.stage!==stage.value) || !match(c.name,j.company,j.title,j.location,x.task.agent,...x.evidence)) continue;
       const row = button("",()=>openCase(x,c,j),"case");
       row.append(pair(c.name,c.target_role),pair(j.title,j.company+" · "+j.location),
-        group("",el("span",x.stage,"badge"),el("small",x.score+"% skill overlap")),
+        group("",el("span",x.stage,"badge"),
+          ...(x.fit ? [el("strong","Fit "+x.fit.score+"/100","fit-score")] : x.fitPending ? [el("small","AI fit pending")] : []),
+          el("small",x.score+"% skill overlap")),
         !j.demo && (!verified(j) || x.outreachPaused) && ["prepared","approved","applied"].includes(x.stage)
           ? pair("Outreach paused",listingLabel(j)) : pair(x.task.agent+(x.task.due?" · "+x.task.due:""),x.task.action),el("span","→","arrow"));
       list.append(row);
@@ -416,14 +455,47 @@ $("#mailbox").onclick=async()=>{
 };
 $("#connect").onclick=()=>{
  if(cloudKey){sessionStorage.removeItem('office:cloud');location.reload();return}
- const f=form([["key","Operator key","password","Paste staffing_operator from your vault"]],{},"Unlock cloud",async data=>{
-  cloudKey=data.key.trim();
-  try{await load();sessionStorage.setItem('office:cloud',cloudKey);modal.close();switchView("queue")}
-  catch(e){cloudKey="";notify(e.message)}
+ const f=form([["key","Operator key","password","Paste the 48-character value"]],{},"Unlock cloud",async data=>{
+  if(submit.disabled)return;
+  const value=data.key.trim();
+  input.value="";
+  // The operator credential is 24 bytes encoded as hex. Never send a worker key.
+  if(!/^[0-9a-fA-F]{48}$/.test(value)){
+   notify("Use the 48-character staffing_operator value from Vault. Only digits and letters A–F are valid.");
+   input.focus();
+   return;
+  }
+  const key=value.toLowerCase();
+  submit.disabled=input.disabled=true;
+  submit.textContent="Checking key…";
+  $("#error").textContent="";
+  try{
+   // Verify the proposed key without touching the active session or local records.
+   const next=await rpc("state",{},undefined,key);
+   if(!modal.open || !f.isConnected)return;
+   if(next.cloud!==true)throw Error("Could not confirm the cloud workspace. Try again.");
+   sessionStorage.setItem("office:cloud",key);
+   cloudKey=key;
+   state=next;
+   modal.close();
+   switchView("queue");
+  }catch(e){
+   if(modal.open && f.isConnected){
+    submit.disabled=input.disabled=false;
+    submit.textContent="Unlock cloud";
+    notify(e.message);
+    input.focus();
+   }
+  }
  });
- f.elements.key.autocomplete="off";
+ const input=f.elements.key, submit=f.querySelector("button[type=submit]");
+ input.autocomplete="off";
+ input.autocapitalize="none";
+ input.spellcheck=false;
+ input.oninput=()=>{$("#error").textContent=""};
+ modal.addEventListener("close",()=>{input.value=""},{once:true});
  const link=el("a","Open Supabase Vault","link");
  link.href="https://supabase.com/dashboard/project/szalpqiidotcpkvzawuz/integrations/vault/secrets";link.target="_blank";link.rel="noreferrer";
- show("Cloud desk",el("p","For ssaka2@govst.edu. Copy the staffing_operator secret. Never share the worker key. Local records remain separate."),link,f,el("small","The cloud session stays in this tab until you lock it. Use a trusted device."));
+ show("Cloud desk",el("p","Open Vault, find staffing_operator and copy its decrypted value. Keep your account password and worker key private."),link,f,el("small","Cloud access lasts in this tab until you lock it. Local records stay separate."));
 };
 load().catch(e=>{list.textContent=e.message;if(cloudKey){$("#connect").textContent="Return to local desk";}});

@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import {transport} from './transport.mjs'
 const recipient='apply@company.example'
-const base={id:'test',status:'queued',recipient,posting:{listing:'open',verified_at:new Date().toISOString(),title:'Engineer',description:'Apply by email. Send your resume to '+recipient,country:'US'},resume:'Sample experience',letter:'Sample letter',name:'Test Candidate',contact:'test@example.org'}
-async function scenario({active=true,claim=true,packet=base,messages=[],pages=[{messages}],thread=[],fail=false,action='dispatch',trace=[]}={}){
+const base={revision:7,id:'test',status:'queued',recipient,posting:{id:'j',company:'Example',location:'Chicago, IL',url:'https://company.example/job',listing:'open',verified_at:new Date().toISOString(),title:'Engineer',description:'SQL. Apply by email. Send your resume to '+recipient,country:'US'},resume:'Sample experience',letter:'Sample letter',name:'Test Candidate',contact:'test@example.org'}
+async function scenario({active=true,claim=true,pending=false,revision=7,packet=base,messages=[],pages=[{messages}],thread=[],fail=false,action='dispatch',trace=[]}={}){
  const sent=[],events=[],reads=[]
  const rpc=async(op,args)=>{
   trace.push(op)
   if(op==='config')return {key:'stub',inbox:'fake@example.org',activated:active}
   if(op==='next')return packet
+  if(op==='reviewCase')return {revision,state:{
+   candidates:[{id:'c',name:'Test Candidate',email:'test@example.org',consent:true,experience:'Built SQL reports',skills:['SQL'],locations:['US'],target_role:'Engineer',authorization:'authorized',future_sponsorship:false,...(pending?{authorization:'opt_pending',availability:'After approval'}:{})}],
+   jobs:[base.posting],items:[{id:base.id,job_id:'j',candidate_id:'c',mailTo:base.recipient,
+    stage:packet.status==='queued'?'approved':'applied',resume:base.resume,cover_letter:base.letter,questions:[],blockers:[]}]}}
   if(op==='claim')return claim
   if(op==='finish')events.push(args)
  }
@@ -36,7 +40,7 @@ assert.deepEqual(first.sent[0][1].to,[recipient])
 assert.ok(first.sent[0][1].text.includes('Sample experience'))
 assert.equal(first.events[0].outcome,'sent')
 const original={message_id:'orig',from:'fake@example.org',to:[recipient],labels:['sent'],thread_id:'thread',subject:first.sent[0][1].subject}
-for(const opts of [{active:false},{claim:false},{packet:{...base,recipient:'other@example.org'}},{messages:[original]}])
+for(const opts of [{revision:8},{packet:{...base,revision:undefined}},{pending:true},{active:false},{claim:false},{packet:{...base,recipient:'other@example.org'}},{messages:[original]}])
  assert.equal((await scenario(opts)).sent.length,0)
 const packet={...base,status:'sent',message:'orig',thread:'thread'}
 const reply=await scenario({packet,thread:[original]})
@@ -57,10 +61,21 @@ const token='next+/=&limit=1?#%'
 const full={messages:Array.from({length:100},(_,i)=>({...other,message_id:'m'+i})),next_page_token:token}
 const empty={messages:[],next_page_token:'last'}
 const clean=[full,empty,{count:2,messages:[full.messages[99],other]}]
+// Review eligibility and the packet revision before scanning more pages or claiming mail.
+for(const current of [base,packet]){
+ for(const gate of [{revision:8},{pending:true},{packet:{...current,revision:undefined}}]){
+  const stopped=await scenario({packet:current,thread:[original],pages:clean,...gate})
+  assert.deepEqual(stopped.trace.slice(0,5),['config','list','heartbeat','next','reviewCase'])
+  assert.equal(stopped.reads.length,1)
+  assert.ok(!stopped.trace.some(op=>['thread','claim','post'].includes(op)))
+  assert.equal(stopped.sent.length,0)
+  assert.deepEqual(stopped.events.map(e=>e.outcome),gate.pending?['hold']:[])
+ }
+}
 const application=await scenario({pages:clean})
 assert.equal(application.sent.length,1)
 assert.deepEqual(application.events.map(e=>e.outcome),['sent'])
-assert.deepEqual(application.trace,['config','list','heartbeat','next','list','list','claim','post','finish'])
+assert.deepEqual(application.trace,['config','list','heartbeat','next','reviewCase','list','list','claim','post','finish'])
 for(const [i,url] of application.reads.entries()){
  const parsed=new URL(url)
  assert.equal(parsed.origin+parsed.pathname,'https://api.agentmail.to/v0/inboxes/fake%40example.org/messages')

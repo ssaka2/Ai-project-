@@ -78,14 +78,111 @@ def run(hosted=False):
                 if output := os.getenv('STAFFING_EXPORT'):
                     download.value.save_as(output)
                 page.locator('#close').click()
-                page.route('https://szalpqiidotcpkvzawuz.supabase.co/**', lambda route: route.fulfill(
-                    headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-desk-key'},
-                    json={'items': [], 'jobs': [], 'boards': [], 'candidates': [], 'revision': 1,
-                          'cloud':True, 'health':'Test scan passed'}))
+                # A pending role has greater literal overlap, but ranks below a stronger scored role.
+                cloud = dict(boards=[], revision=1, cloud=True, health='Test scan passed',
+                             candidates=[dict(id='c', name='Sample', target_role='Developer', consent=True,
+                                              email='sample@example.org', skills=['C#'], locations=['Chicago'],
+                                              experience='Built C# applications', authorization='opt_pending',
+                                              availability='After graduation and OPT approval', future_sponsorship=True)],
+                             jobs=[], items=[])
+                for number, company in enumerate(['Pending Systems', 'Lakefront API']):
+                    cloud['jobs'].append(dict(id=number, title='Developer', location='Chicago', company=company,
+                                              country='US', url=f'https://example.org/jobs/{number}',
+                                              description='Requires C# and SQL Server.', listing='unverified'))
+                    cloud['items'].append(dict(id=str(number), job_id=number, candidate_id='c',
+                                               stage='prepared', score=50 if number else 75, evidence=['C#'],
+                                               history=[], questions=[], blockers=[],
+                                               task=dict(agent='Intake', action='Verify details.')))
+                cloud['items'][0]['fitPending'] = True
+                cloud['items'][1].update(semantic=80, fit=dict(score=92, coverage=100, years='4+ years',
+                                         profileYears='5 years', matched=['C#', 'SQL Server'], other=[]))
+                # Offline fixture only. Reject the same malformed strings as the hosted worker.
+                requests = []
+                delayed = []
+                cors = {'access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-desk-key'}
+
+                def cloud_reply(route):
+                    key = route.request.headers.get('x-desk-key', '')
+                    requests.append(route.request.post_data_json['action'])
+                    if key == 'ab' * 24:
+                        route.fulfill(headers=cors, json=cloud)
+                    elif key == 'cc' * 24:
+                        route.fulfill(headers=cors, status=403, json={'error':'Invalid access key.'})
+                    elif key == 'ee' * 24:
+                        delayed.append(route)
+                    else:
+                        route.fulfill(headers=cors, status=401, json={'error':'Unlock cloud access.'})
+
+                page.route('https://szalpqiidotcpkvzawuz.supabase.co/**', cloud_reply)
+                page.set_viewport_size({'width':390,'height':844})
                 page.get_by_role('button', name='Cloud desk').click()
-                page.locator('input[name=key]').fill('mock-operator')
-                page.get_by_role('button',name='Unlock cloud').click()
+                field = page.get_by_label('Operator key', exact=True)
+                unlock = page.get_by_role('button',name='Unlock cloud')
+                expect(field).to_have_attribute('type','password')
+                for invalid in ('   ', 'staffing_operator', 'x' * 48, 'dd' * 32):
+                    field.fill(invalid)
+                    unlock.click()
+                    expect(page.locator('#error')).to_contain_text('48')
+                    expect(page.locator('#mode')).to_contain_text('Local desk')
+                    assert page.locator('#modal').evaluate('(el) => el.scrollWidth <= el.clientWidth')
+                    assert not requests
+                field.fill('cc' * 24)
+                unlock.click()
+                expect(page.locator('#error')).to_contain_text('rejected')
+                expect(field).to_have_value('')
+                expect(page.locator('#mode')).to_contain_text('Local desk')
+                assert requests == ['state']
+                # A late response after cancellation must not switch accounts or save a key.
+                field.fill('ee' * 24)
+                with page.expect_request('**/functions/v1/staffing'):
+                    unlock.click()
+                expect(page.get_by_role('button',name='Checking key…')).to_be_disabled()
+                page.locator('#close').click()
+                with page.expect_response('**/functions/v1/staffing'):
+                    delayed.pop().fulfill(headers=cors, json=cloud)
+                page.get_by_role('button', name='Cloud desk').click()
+                expect(field).to_have_value('')
+                expect(page.locator('#mode')).to_contain_text('Local desk')
+                field.fill('  ' + 'AB' * 24 + '  ')
+                unlock.click()
                 expect(page.locator('#mode')).to_contain_text('Test scan passed')
+                assert requests == ['state'] * 3
+                page.reload()
+                expect(page.locator('#mode')).to_contain_text('Test scan passed')
+                first = page.locator('.case').first
+                expect(first).to_contain_text('Lakefront API')
+                expect(first).to_contain_text('Fit 92/100')
+                expect(page.locator('.case').last).to_contain_text('AI fit pending')
+                page.set_viewport_size({'width':390,'height':844})
+                first.click()
+                expect(page.locator('.fit')).to_contain_text('C#, SQL Server')
+                expect(page.locator('.fit')).to_contain_text('4+ years')
+                for requirement in ('accepts pending OPT', 'start condition', 'future H-1B sponsorship'):
+                    expect(page.locator('#detail summary').filter(has_text=requirement)).to_have_count(1)
+                expect(page.locator('#advance option[value=approved]')).to_have_count(0)
+                assert page.locator('#modal').evaluate('(el) => el.scrollWidth <= el.clientWidth')
+                page.locator('#close').click()
+                # One recognized technology splits technical credit with literal overlap.
+                cloud['items'][1].update(semantic=87, score=11, fit=dict(score=68, coverage=100, overlap=11,
+                                         singleMatch=True, matched=['JavaScript'], other=[]))
+                page.locator('#refresh').click()
+                expect(first).to_contain_text('Pending Systems')
+                limited = page.locator('.case').last
+                expect(limited).to_contain_text('Fit 68/100')
+                limited.click()
+                expect(page.locator('.fit')).to_contain_text('Only one technology')
+                expect(page.locator('.fit')).to_contain_text('30% from technology coverage (100%)')
+                expect(page.locator('.fit')).to_contain_text('30% from skill overlap (11%)')
+                expect(page.locator('.fit')).to_contain_text('40% from AI similarity (87/100)')
+                assert page.locator('#modal').evaluate('(el) => el.scrollWidth <= el.clientWidth')
+                page.locator('#close').click()
+                cloud['items'][1].pop('fit')
+                cloud['items'][1].pop('semantic')
+                cloud['items'][1]['fitPending'] = True
+                page.locator('#refresh').click()
+                expect(page.locator('.fit-score')).to_have_count(0)
+                expect(first).to_contain_text('Pending Systems')
+                page.set_viewport_size({'width':1300,'height':850})
                 page.get_by_role('button',name='Verify mailbox').click()
                 expect(page.locator('input[name=code]')).to_have_attribute('type','password')
                 page.locator('#close').click()
